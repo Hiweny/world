@@ -8,6 +8,7 @@ import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Font
 import java.awt.Graphics2D
+import java.awt.GraphicsEnvironment
 import java.awt.RadialGradientPaint
 import java.awt.RenderingHints
 import java.awt.geom.Ellipse2D
@@ -166,8 +167,7 @@ object FrameDump {
         // 8. HUD
         g.color = Color(0, 0, 0, 90)
         g.fillRoundRect(30, 28, 250, 84, 10, 10)
-        val mono = Font("Monospaced", Font.PLAIN, 15)
-        g.font = mono
+        g.font = hudFont(15)
         g.color = Color(0.84f, 0.93f, 0.94f, 0.78f)
         g.drawString("WORLD", 44, 52)
         g.color = Color(0.84f, 0.93f, 0.94f, 0.38f)
@@ -177,5 +177,17 @@ object FrameDump {
 
         g.dispose()
         return img
+    }
+
+    /** 优先用带中文字形的字体，找不到就退回等宽（CI 上装了 fonts-noto-cjk）。 */
+    private fun hudFont(size: Int): Font {
+        val families = GraphicsEnvironment.getLocalGraphicsEnvironment()
+            .availableFontFamilyNames.toSet()
+        val candidates = listOf(
+            "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC",
+            "WenQuanYi Micro Hei", "Sarasa Mono SC"
+        )
+        val name = candidates.firstOrNull { families.contains(it) } ?: Font.MONOSPACED
+        return Font(name, Font.PLAIN, size)
     }
 }

@@ -79,6 +79,7 @@ class WorldView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     private var ghostBuf = FloatArray(0)
     private var lineBuf = FloatArray(0)
 
+    private var initialized = false
     private var density = 1f
     private var eraFlashUntil = 0L
     private val startedAt = System.nanoTime()
@@ -115,7 +116,7 @@ class WorldView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         val frame = holder.surfaceFrame
-        if (frame.width() > 0 && frame.height() > 0) {
+        if (!initialized && frame.width() > 0 && frame.height() > 0) {
             world = World.fittedTo(
                 frame.width().toFloat(),
                 frame.height().toFloat(),
@@ -127,17 +128,25 @@ class WorldView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 centerY = world.lattice.height / 2.0,
                 zoom = 1.0
             )
+            initialized = true
         }
         world.onEra = { _, _ -> eraFlashUntil = System.nanoTime() + 1_200_000_000L }
+        ensureBuffers()
         running = true
         lastNanos = System.nanoTime()
         thread = Thread(this, "world-render").also { it.start() }
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        ghostBuf = FloatArray(world.lattice.count * 2)
-        lineBuf = FloatArray(world.lattice.count * 8)
+        ensureBuffers()
         buildVignette(width, height)
+    }
+
+    /** 缓冲按世界规模一次性准备好；surfaceCreated 早于 surfaceChanged，所以两处都要能建。 */
+    private fun ensureBuffers() {
+        val count = world.lattice.count
+        if (ghostBuf.size < count * 2) ghostBuf = FloatArray(count * 2)
+        if (lineBuf.size < count * 8) lineBuf = FloatArray(count * 8)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -217,6 +226,7 @@ class WorldView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         canvas.drawColor(Palette.BG)
 
         val lat: HexLattice = world.lattice
+        ensureBuffers()
         val p = camera.projector(lat.width, lat.height, w, h)
 
         // 1. 暗纹晶格
