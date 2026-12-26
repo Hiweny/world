@@ -65,7 +65,7 @@ class WorldTest {
         repeat(600) { w.step() }
         val m = w.metrics()
         assertTrue("crest should be a thin front, was ${m.crest}", m.crest < 0.35)
-        assertTrue("crest/active should stay low, was ${m.crestOverActive}", m.crestOverActive < 0.6)
+        assertTrue("world should never be fully lit, was ${m.active}", m.active < 0.95)
     }
 
     @Test

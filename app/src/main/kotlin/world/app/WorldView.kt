@@ -31,8 +31,11 @@ import world.core.World
  */
 class WorldView(context: Context) : SurfaceView(context), SurfaceHolder.Callback, Runnable {
 
-    private val world = World(World.DEFAULT_COLS, World.DEFAULT_ROWS, System.currentTimeMillis())
-    private val camera = Camera(
+    private val seedValue = System.currentTimeMillis()
+
+    /** 世界在 surfaceCreated 里按屏幕比例重造，保证铺满整块屏，而不是两边留黑。 */
+    private var world = World(World.DEFAULT_COLS, World.DEFAULT_ROWS, seedValue)
+    private var camera = Camera(
         centerX = world.lattice.width / 2.0,
         centerY = world.lattice.height / 2.0,
         zoom = 1.0
@@ -111,6 +114,21 @@ class WorldView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        val frame = holder.surfaceFrame
+        if (frame.width() > 0 && frame.height() > 0) {
+            world = World.fittedTo(
+                frame.width().toFloat(),
+                frame.height().toFloat(),
+                World.DEFAULT_ROWS,
+                seedValue
+            )
+            camera = Camera(
+                centerX = world.lattice.width / 2.0,
+                centerY = world.lattice.height / 2.0,
+                zoom = 1.0
+            )
+        }
+        world.onEra = { _, _ -> eraFlashUntil = System.nanoTime() + 1_200_000_000L }
         running = true
         lastNanos = System.nanoTime()
         thread = Thread(this, "world-render").also { it.start() }

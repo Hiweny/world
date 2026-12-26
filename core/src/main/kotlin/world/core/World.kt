@@ -254,9 +254,9 @@ class World(
 
         const val MIN_SOURCES = 2
         const val MAX_SOURCES = 12
-        const val INITIAL_SOURCES = 9
-        const val MIN_PERIOD = 34
-        const val MAX_PERIOD = 64
+        const val INITIAL_SOURCES = 12
+        const val MIN_PERIOD = 26
+        const val MAX_PERIOD = 56
 
         /** 每 tick 自发成核的概率。 */
         const val NUCLEATION = 0.0015
@@ -272,5 +272,23 @@ class World(
 
         /** 每多少 tick 改写一次规则。 */
         const val EVOLVE_EVERY = 900L
+
+        /**
+         * 按窗口比例造一个正好铺满屏幕的世界。
+         *
+         * 格点近似正方形，所以列数由宽高比决定。世界因此"适配"任何屏幕：
+         * 手机上看到的是同一套规则下更大的一片，而不是两边留黑。
+         */
+        fun fittedTo(
+            viewWidth: Float,
+            viewHeight: Float,
+            rows: Int = DEFAULT_ROWS,
+            seed: Long = 1L
+        ): World {
+            val aspect = if (viewHeight <= 0f) 16.0 / 9.0 else viewWidth.toDouble() / viewHeight
+            var cols = Math.round(rows * aspect / (Math.sqrt(3.0) / 2.0)).toInt()
+            if (cols % 2 != 0) cols++
+            return World(cols.coerceIn(48, 176), rows, seed)
+        }
     }
 }

@@ -10,11 +10,15 @@
 
 这些形状没有一个是画出来的，全部是规则跑出来的。
 
+![world](design/preview/world-phone.png)
+
+*（这张图不是设计稿，是 `:core:frames` 用同一份规则内核渲染的真实输出。）*
+
 |  |  |
 |---|---|
 | 平台 | Android 7.0+（`minSdk 24`），横屏 |
 | 语言/引擎 | Kotlin，自绘 Canvas，无游戏引擎 |
-| 体积 | 约 1 MB（debug 包） |
+| 体积 | 约 0.9 MB（debug 包） |
 | 构建 | GitHub Actions，`./gradlew :app:assembleDebug` |
 | 规则内核 | 纯 JVM（`:core`），不依赖 Android，可在 CI 里跑单测与出图 |
 

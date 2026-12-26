@@ -27,15 +27,20 @@ import javax.imageio.ImageIO
  */
 object FrameDump {
 
-    private const val W = 1600
-    private const val H = 900
+    private var W = 1600
+    private var H = 900
 
     @JvmStatic
     fun main(args: Array<String>) {
         val outDir = File(if (args.isNotEmpty()) args[0] else "build/frames")
         outDir.mkdirs()
+        if (args.size >= 4) {
+            W = args[2].toInt()
+            H = args[3].toInt()
+        }
 
-        val world = World(seed = if (args.size > 1) args[1].toLong() else 20261227L)
+        val seed = if (args.size > 1) args[1].toLong() else 20261227L
+        val world = World.fittedTo(W.toFloat(), H.toFloat(), World.DEFAULT_ROWS, seed)
         val camera = Camera(
             centerX = world.lattice.width / 2.0,
             centerY = world.lattice.height / 2.0,
@@ -63,13 +68,15 @@ object FrameDump {
         val lat = world.lattice
         val halfW = lat.width / 2.0
         val halfH = lat.height / 2.0
+        // 点的像素大小跟着缩放走，换分辨率不会糊掉
+        val unit = (p.scale / 22.0).toFloat().coerceIn(0.7f, 2.2f)
 
         // 1. 暗纹：未点亮的晶格
         g.color = Color(Palette.GHOST, true).let { Color(it.red, it.green, it.blue, 60) }
         for (i in 0 until lat.count) {
             val x = p.sx(lat.x(i))
             val y = p.sy(lat.y(i))
-            g.fill(Ellipse2D.Float(x - 0.8f, y - 0.8f, 1.6f, 1.6f))
+            g.fill(Ellipse2D.Float(x - 0.9f * unit, y - 0.9f * unit, 1.8f * unit, 1.8f * unit))
         }
 
         // 2. 余温
@@ -77,7 +84,7 @@ object FrameDump {
         for (i in Geometry.afterglowCells(world)) {
             val x = p.sx(lat.x(i))
             val y = p.sy(lat.y(i))
-            g.fill(Ellipse2D.Float(x - 0.9f, y - 0.9f, 1.8f, 1.8f))
+            g.fill(Ellipse2D.Float(x - unit, y - unit, 2f * unit, 2f * unit))
         }
 
         // 3. 最前沿：两遍线，宽的淡、窄的亮
@@ -114,13 +121,13 @@ object FrameDump {
         for (c in lead) {
             val x = p.sx(lat.x(c))
             val y = p.sy(lat.y(c))
-            g.fill(Ellipse2D.Float(x - 4.2f, y - 4.2f, 8.4f, 8.4f))
+            g.fill(Ellipse2D.Float(x - 4.0f * unit, y - 4.0f * unit, 8.0f * unit, 8.0f * unit))
         }
         g.color = Color(Palette.CREST, true)
         for (c in lead) {
             val x = p.sx(lat.x(c))
             val y = p.sy(lat.y(c))
-            g.fill(Ellipse2D.Float(x - 1.6f, y - 1.6f, 3.2f, 3.2f))
+            g.fill(Ellipse2D.Float(x - 1.5f * unit, y - 1.5f * unit, 3.0f * unit, 3.0f * unit))
         }
 
         // 5. 波带的尾巴（暖色，渐隐）
@@ -132,7 +139,7 @@ object FrameDump {
             g.color = Color(Palette.WAVE, true).let { Color(it.red, it.green, it.blue, a.coerceIn(0, 200)) }
             val x = p.sx(lat.x(c))
             val y = p.sy(lat.y(c))
-            g.fill(Ellipse2D.Float(x - 1.3f, y - 1.3f, 2.6f, 2.6f))
+            g.fill(Ellipse2D.Float(x - 1.2f * unit, y - 1.2f * unit, 2.4f * unit, 2.4f * unit))
         }
 
         // 6. 心跳
