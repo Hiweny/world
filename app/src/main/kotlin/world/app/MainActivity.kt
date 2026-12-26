@@ -16,12 +16,12 @@ import android.view.WindowManager
  */
 class MainActivity : Activity() {
 
-    private lateinit var worldView: WorldView
+    private lateinit var worldView: GameView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        worldView = WorldView(this)
+        worldView = GameView(this)
         setContentView(worldView)
         hideSystemBars()
     }
