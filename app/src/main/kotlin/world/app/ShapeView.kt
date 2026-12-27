@@ -152,7 +152,16 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             if (dt > 0.05) dt = 0.05
             time += dt
 
+            val beforeFit = field.fitted
+            val beforeReject = field.rejected
             field.update(dt * timeScale(), inputX, inputY, dt)
+            if (field.fitted > beforeFit) {
+                sound.fit(field.fitted)
+                performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            } else if (field.rejected > beforeReject) {
+                sound.reject()
+                performHapticFeedback(HapticFeedbackConstants.REJECT)
+            }
             val cs = field.cutscene
             push = cs?.zoom ?: 1.0
             val tx = cs?.x ?: field.px
@@ -269,6 +278,14 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             line.color = rgb(s.color, 96)
             line.strokeWidth = 1.1f * density
             c.drawPath(p, line)
+
+            // 中缝：沿长轴一条细线，把整块读成“被切开的面”
+            line.color = rgb(s.color, 64)
+            line.strokeWidth = 0.9f * density
+            c.drawLine(
+                sx(s.x - ux * hw), sy(s.y - uy * hw),
+                sx(s.x + ux * hw), sy(s.y + uy * hw), line
+            )
         }
     }
 
@@ -416,7 +433,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         // 右：三种形态 + 冲刺
         shapeRects = ArrayList()
         val bx = w - 64f * density
-        val by = h - 210f * density
+        val by = h - 268f * density
         for ((i, s) in SShape.entries.withIndex()) {
             val cx = bx
             val cy = by + i * 68f * density
@@ -507,18 +524,24 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         val x = e.x
         val y = e.y
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-            android.util.Log.i("World", "touch down at $x,$y")
+            (context as? android.app.Activity)?.let { act ->
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    act.window.insetsController?.hide(android.view.WindowInsets.Type.systemBars())
+                }
+            }
         }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (dashRect.contains(x, y)) {
                     field.dash()
+                    sound.dash()
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     return true
                 }
                 for ((s, rect) in shapeRects) {
                     if (rect.contains(x, y)) {
                         field.setShape(s)
+                        sound.shapeSwitch(s.ordinal)
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         toast = "形态 · ${s.cn}"
                         toastUntil = System.currentTimeMillis() + 900

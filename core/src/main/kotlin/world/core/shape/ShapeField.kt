@@ -27,6 +27,10 @@ class ShapeField(
         private set
     var morph: Double = 1.0
 
+    /** 形状不对被顶回来的次数，渲染层据此给反馈。 */
+    var rejected: Int = 0
+        private set
+
     var score: Int = 0
         private set
     var fitted: Int = 0
@@ -110,6 +114,7 @@ class ShapeField(
                     vx = nx * 26.0
                     vy = ny * 26.0
                     s.flash = 0.8
+                    rejected++
                 }
             }
         }

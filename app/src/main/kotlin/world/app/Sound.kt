@@ -3,8 +3,6 @@ package world.app
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
-import world.core.world.World
-
 /**
  * 声音只有三样：环境低频、脉冲、以及被叫醒的 note 按五声音阶发声。
  * 全部是本地合成的短音，不联网、不依赖第三方素材。
@@ -51,19 +49,32 @@ class Sound(context: Context) {
         }
     }
 
-    /** 一帧里最多响 3 个音，避免密集闪光变成噪音。 */
-    fun flush(world: World) {
-        budget = 3
-        val now = System.currentTimeMillis()
-        for (chime in world.chimes) {
-            if (budget <= 0) break
-            budget--
-            val tone = tones[chime.pitch % tones.size]
-            val rate = 0.94f + (chime.pitch % 3) * 0.04f
-            pool.play(tone, 0.30f, 0.22f, 1, 0, rate)
-            lastToneAt = now
-        }
-        if (now - lastToneAt > 0) Unit
+    private val clickId = pool.load(context, R.raw.click, 1)
+    private val dragId = pool.load(context, R.raw.drag, 1)
+    private val flickId = pool.load(context, R.raw.flick, 1)
+
+    /** 换形态：一声短促的“卡”。 */
+    fun shapeSwitch(step: Int) {
+        pool.play(clickId, 0.45f, 0.45f, 1, 0, 1f)
+        pool.play(tones[step % tones.size], 0.20f, 0.18f, 1, 0, 1f)
+    }
+
+    /** 冲刺：一声拖拽的风。 */
+    fun dash() {
+        pool.play(flickId, 0.55f, 0.42f, 1, 0, 1.05f)
+    }
+
+    /** 嵌入成功：一个五声音阶的上行三音。 */
+    fun fit(level: Int) {
+        val base = level % 3
+        pool.play(tones[base], 0.42f, 0.30f, 1, 0, 1f)
+        pool.play(tones[(base + 2) % tones.size], 0.30f, 0.22f, 2, 0, 1.06f)
+        pool.play(tones[(base + 4) % tones.size], 0.24f, 0.18f, 3, 0, 1.12f)
+    }
+
+    /** 形状不对，被顶回来。 */
+    fun reject() {
+        pool.play(dragId, 0.42f, 0.34f, 1, 0, 0.86f)
     }
 
     fun pulse() {

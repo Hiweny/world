@@ -122,10 +122,15 @@ object FieldGeom {
 
         // 次级族：在横格/竖格里再补一组垂直的细线，形成“疏密”
         val sub = ArrayList<Seg>()
-        if (kind == 0 || kind == 1) {
+        run {
             val subAngle = angle + PI / 2
             var offSub = -normalMax
-            val subSpacing = if (kind == 0) 132.0 else 156.0
+            val subSpacing = when (kind) {
+                0 -> 138.0
+                1 -> 156.0
+                2 -> 160.0
+                else -> 204.0
+            }
             while (offSub <= normalMax) {
                 clipLine(x0, y0, x1, y1, subAngle, offSub)?.let { sub.add(it) }
                 offSub += subSpacing
