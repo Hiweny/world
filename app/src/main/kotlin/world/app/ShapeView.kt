@@ -300,9 +300,16 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         val p = shapePath(s.x, s.y, s.r, s.shape, 0.0)
         fill.color = Color.BLACK
         c.drawPath(p, fill)
-        line.color = rgb(s.color, if (s.filled) 110 else 205)
+        // 未填的缺口缓慢呼吸，让人一眼能找到
+        val pulse = if (s.filled) 0.0 else (0.5 + 0.5 * sin(time * 2.0 + s.x * 0.01))
+        line.color = rgb(s.color, if (s.filled) 110 else (170 + pulse * 85).toInt())
         line.strokeWidth = (if (s.filled) 1.6f else 2.4f) * density
         c.drawPath(p, line)
+        if (!s.filled) {
+            line.color = rgb(s.color, (26 + pulse * 40).toInt())
+            line.strokeWidth = 1.2f * density
+            c.drawPath(shapePath(s.x, s.y, s.r * (1.5 + pulse * 0.35), s.shape, 0.0), line)
+        }
         // 内圈：小一号的同心形状，增加制图感
         line.color = rgb(s.color, if (s.filled) 60 else 90)
         line.strokeWidth = 1.0f * density

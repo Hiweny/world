@@ -151,8 +151,8 @@ class ShapeField(
         if (sockets.containsKey(k)) return sockets[k]
         var h = seed xor (zx * 0x9E3779B97F4A7C15uL.toLong()) xor (zy * 0xC2B2AE3D27D4EB4FuL.toLong())
         h = h xor (h ushr 30); h *= 0xBF58476D1CE4E5B9uL.toLong(); h = h xor (h ushr 27)
-        // 三分之一的域留白，不摆缺口
-        if ((h ushr 4) % 3 == 0L) { sockets[k] = null; return null }
+        // 四分之一的域留白，其余每个域都有一处缺口（否则找不到目标）
+        if ((h ushr 4) % 4 == 0L) { sockets[k] = null; return null }
 
         val geom = FieldGeom.of(zx, zy, seed)
         val s = SShape.entries[((h ushr 9) % 3).toInt()]
@@ -180,7 +180,7 @@ class ShapeField(
         val sx = cx + ux * t + nx * offN
         val sy = cy + uy * t + ny * offN
 
-        val sock = Socket(sx, sy, s, 13.0, geom.main)
+        val sock = Socket(sx, sy, s, 15.0, geom.main)
         sock.angle = angle
         sockets[k] = sock
         return sock
