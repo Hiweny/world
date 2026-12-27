@@ -50,8 +50,8 @@ object Gen {
 
         // 全局长线：由世界坐标直接决定，所以相邻区块的线会在边界处自然接上，
         // 世界看起来是一整片连续的线场，而不是一格一格的岛。
-        for (k in 0 until 3) {
-            val baseY = k * Chunk.SIZE / 3.0 + ((cx * 17 + k * 29) % 11) * 1.7
+        for (k in 0 until 2) {
+            val baseY = k * Chunk.SIZE / 2.0 + ((cx * 17 + k * 29) % 11) * 1.7
             val slope = 0.06 * (((cx + k) % 5) - 2)
             var prev = Vec2(chunk.originX - 6, baseY + slope * (chunk.originX - 6 - chunk.originX))
             var xStep = chunk.originX - 6
@@ -59,7 +59,7 @@ object Gen {
                 xStep += 12.0
                 val ny = baseY + slope * (xStep - chunk.originX) + kotlin.math.sin(xStep * 0.02 + k) * 1.2
                 val next = Vec2(xStep, ny)
-                chunk.line(prev, next, Palette.INK.toLong(), 19)
+                chunk.line(prev, next, Palette.INK.toLong(), 12)
                 prev = next
             }
         }
