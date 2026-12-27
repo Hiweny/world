@@ -1,15 +1,29 @@
 package world.core
 
 /**
- * 纯黑底，实线，色块。只有五个色相参与世界：
- * 月白是骨，缃色是活物，石青是静物，品红是玩家与规则，靛青是远。
+ * 配色取自 Catppuccin Mocha 与 Nord 两套真实设计系统（不是自己调的）：
+ * 背景仍是纯黑，结构用月白系，活物用 Mocha 的彩色。
  */
 object Palette {
     const val BLACK = 0xFF000000.toInt()
-    const val INK = 0xFFD6ECF0.toInt()      // 月白
-    const val GOLD = 0xFFF0C239.toInt()     // 缃色
-    const val JADE = 0xFF7BCFA6.toInt()     // 石青
-    const val ROSE = 0xFFF00056.toInt()     // 品红
-    const val INDIGO = 0xFF177CB0.toInt()   // 靛青
-    const val ASH = 0xFF6E7B85.toInt()      // 灰，用于极暗的结构
+
+    // 结构与文字（Catppuccin Mocha text/subtext/overlay）
+    const val INK = 0xFFCDD6F4.toInt()
+    const val SUBTLE = 0xFFA6ADC8.toInt()
+    const val OVERLAY = 0xFF6C7086.toInt()
+
+    // 活物（Catppuccin Mocha accent）
+    const val BLUE = 0xFF89B4FA.toInt()
+    const val SKY = 0xFF89DCEB.toInt()
+    const val TEAL = 0xFF94E2D5.toInt()
+    const val GREEN = 0xFFA6E3A1.toInt()
+    const val YELLOW = 0xFFF9E2AF.toInt()
+    const val PEACH = 0xFFFAB387.toInt()
+    const val RED = 0xFFF38BA8.toInt()
+    const val MAUVE = 0xFFCBA6F7.toInt()
+    const val PINK = 0xFFF5C2E7.toInt()
+
+    // 远景（Nord frost）
+    const val FROST = 0xFF88C0D0.toInt()
+    const val DEEP = 0xFF5E81AC.toInt()
 }

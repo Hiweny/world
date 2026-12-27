@@ -106,10 +106,10 @@ object FrameDump {
 
         for (w in world.waves) {
             val x = cam.sx(w.x); val y = cam.sy(w.y)
-            g.color = rgb(Palette.ROSE.toLong(), (120 * w.energy).toInt().coerceIn(10, 140))
+            g.color = rgb(Palette.RED.toLong(), (120 * w.energy).toInt().coerceIn(10, 140))
             g.stroke = BasicStroke(1.1f)
             g.draw(Ellipse2D.Float(x - cam.u(w.radius), y - cam.u(w.radius), cam.u(w.radius * 2), cam.u(w.radius * 2)))
-            g.color = rgb(Palette.ROSE.toLong(), (36 * w.energy).toInt())
+            g.color = rgb(Palette.RED.toLong(), (36 * w.energy).toInt())
             g.stroke = BasicStroke(6f)
             g.draw(Ellipse2D.Float(x - cam.u(w.radius), y - cam.u(w.radius), cam.u(w.radius * 2), cam.u(w.radius * 2)))
         }
@@ -127,7 +127,7 @@ object FrameDump {
         p1.closePath()
         g.color = rgb(Palette.INK.toLong(), 245)
         g.fill(p1)
-        g.color = rgb(Palette.ROSE.toLong(), 255)
+        g.color = rgb(Palette.RED.toLong(), 255)
         g.fill(Ellipse2D.Float(px - 2.4f, py - 2.4f, 4.8f, 4.8f))
         g.color = rgb(Palette.INK.toLong(), 55)
         g.stroke = BasicStroke(1f)
@@ -223,7 +223,7 @@ object FrameDump {
         g.color = rgb(Palette.INK.toLong(), 50)
         g.stroke = BasicStroke(1.2f)
         g.draw(Ellipse2D.Float(cx - 26f, cy - 26f, 52f, 52f))
-        g.color = rgb(Palette.ROSE.toLong(), 200)
+        g.color = rgb(Palette.RED.toLong(), 200)
         g.draw(Ellipse2D.Float(cx - 13f, cy - 13f, 26f, 26f))
         g.fill(Ellipse2D.Float(cx - 3f, cy - 3f, 6f, 6f))
     }

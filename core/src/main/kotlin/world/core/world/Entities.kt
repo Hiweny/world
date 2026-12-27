@@ -16,11 +16,11 @@ enum class RuleKind(val cn: String) {
 
     val rgb: Long
         get() = when (this) {
-            STILL -> Palette.JADE.toLong()
+            STILL -> Palette.GREEN.toLong()
             BREATHE -> Palette.INK.toLong()
-            TRAVEL -> Palette.GOLD.toLong()
-            ORBIT -> Palette.INDIGO.toLong()
-            RELAY -> Palette.ROSE.toLong()
+            TRAVEL -> Palette.YELLOW.toLong()
+            ORBIT -> Palette.DEEP.toLong()
+            RELAY -> Palette.RED.toLong()
             GROW -> 0x9B6BFFL
         }
 

@@ -20,9 +20,9 @@ import kotlin.math.sqrt
 object Gen {
 
     private val ACCENTS = longArrayOf(
-        Palette.GOLD.toLong(), Palette.JADE.toLong(),
-        Palette.INK.toLong(), Palette.ROSE.toLong(),
-        Palette.GOLD.toLong(), Palette.JADE.toLong()
+        Palette.YELLOW.toLong(), Palette.GREEN.toLong(),
+        Palette.INK.toLong(), Palette.RED.toLong(),
+        Palette.YELLOW.toLong(), Palette.GREEN.toLong()
     )
 
     fun build(cx: Int, cy: Int, seed: Long): Chunk {
@@ -64,7 +64,7 @@ object Gen {
                 while (k <= 40) {
                     val a = k * 2.0 * PI / 40.0
                     val pt = far + Vec2(cos(a) * r, sin(a) * r)
-                    chunk.segs.add(Seg(prev.x, prev.y, pt.x, pt.y, Palette.INDIGO.toLong(), 6, 1f, 1.0))
+                    chunk.segs.add(Seg(prev.x, prev.y, pt.x, pt.y, Palette.DEEP.toLong(), 6, 1f, 1.0))
                     prev = pt
                     k++
                 }
@@ -182,7 +182,7 @@ object Gen {
             val pt = c + Vec2.fromAngle(a) * radii[2]
             chunk.note(
                 pt + Vec2.fromAngle(a) * 2.6, a, rng.range(3.6, 5.2),
-                if (k == 0) Palette.ROSE.toLong() else accent,
+                if (k == 0) Palette.RED.toLong() else accent,
                 if (k == 0) RuleKind.RELAY else RuleKind.BREATHE,
                 rng, Vec2.fromAngle(a + PI / 2), awake
             )

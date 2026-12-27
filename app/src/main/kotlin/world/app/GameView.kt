@@ -1,9 +1,14 @@
 package world.app
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -85,6 +90,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
     private val path = Path()
     private var pulseRect = RectF()
+
+    // Phira 资源包里的按键贴图（click / hold / drag / flick / hit_fx）
+    private val spriteClick = BitmapFactory.decodeResource(resources, R.drawable.click)
+    private val spriteDrag = BitmapFactory.decodeResource(resources, R.drawable.drag)
+    private val spriteFlick = BitmapFactory.decodeResource(resources, R.drawable.flick)
+    private val spriteHold = BitmapFactory.decodeResource(resources, R.drawable.hold)
+    private val spriteHit = BitmapFactory.decodeResource(resources, R.drawable.hit_fx)
 
     init {
         holder.addCallback(this)
@@ -209,8 +221,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     i += 2
                 }
                 path.close()
-                fillPaint.color = rgb(poly.rgb, (poly.alpha * alphaScale).toInt().coerceAtMost(46))
+                fillPaint.color = rgb(poly.rgb, (poly.alpha * alphaScale).toInt().coerceAtMost(58))
                 c.drawPath(path, fillPaint)
+                if (alphaScale > 1.0) {
+                    linePaint.color = rgb(poly.rgb, 150)
+                    linePaint.strokeWidth = 2.2f * density
+                    c.drawPath(path, linePaint)
+                }
             }
             for (seg in chunk.segs) {
                 val ax = (width / 2.0 + (seg.ax + shiftX - camX) * viewScale).toFloat()
@@ -219,7 +236,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 val by = (height / 2.0 + (seg.by + shiftY - camY) * viewScale).toFloat()
                 if (max(abs(ax - bx), abs(ay - by)) < 0.4f) continue
                 linePaint.color = rgb(seg.rgb, (seg.alpha * alphaScale).toInt().coerceAtMost(235))
-                linePaint.strokeWidth = max(0.55f, seg.width * widthScale * density * 0.62f)
+                linePaint.strokeWidth = max(0.9f, seg.width * widthScale * density * 0.9f)
                 c.drawLine(ax, ay, bx, by, linePaint)
             }
         }
@@ -234,33 +251,46 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
     private fun drawNote(c: Canvas, chunk: Chunk, note: Note) {
         val pos = note.position
-        val angle = note.drawAngle
-        val dir = Vec2.fromAngle(angle)
-        val perp = Vec2(-dir.y, dir.x)
+        val dir = Vec2.fromAngle(note.drawAngle)
         val halfLen = note.length * 0.5 * note.scale
-        val halfTh = note.thickness * 0.5
         val a = pos - dir * halfLen
         val b = pos + dir * halfLen
-        val alpha = if (note.awake) 232 else 62
 
-        if (note.awake && note.glow > 0.02) {
-            linePaint.color = rgb(note.rgb, (95 * note.glow).toInt())
-            linePaint.strokeWidth = u(3.4)
+        if (!note.awake) {
+            linePaint.color = rgb(note.rgb, 46)
+            linePaint.strokeWidth = 1.4f * density
+            c.drawLine(sx(a.x), sy(a.y), sx(b.x), sy(b.y), linePaint)
+            return
+        }
+
+        if (note.glow > 0.02) {
+            linePaint.color = rgb(note.rgb, (110 * note.glow).toInt())
+            linePaint.strokeWidth = u(4.2)
             c.drawLine(sx(a.x), sy(a.y), sx(b.x), sy(b.y), linePaint)
         }
 
-        path.reset()
-        path.moveTo(sx(a.x + perp.x * halfTh), sy(a.y + perp.y * halfTh))
-        path.lineTo(sx(b.x + perp.x * halfTh), sy(b.y + perp.y * halfTh))
-        path.lineTo(sx(b.x - perp.x * halfTh), sy(b.y - perp.y * halfTh))
-        path.lineTo(sx(a.x - perp.x * halfTh), sy(a.y - perp.y * halfTh))
-        path.close()
-        fillPaint.color = rgb(note.rgb, alpha)
-        c.drawPath(path, fillPaint)
+        val rule = world.effectiveRule(chunk, note)
+        val sprite = when (rule) {
+            RuleKind.TRAVEL -> spriteClick
+            RuleKind.ORBIT -> spriteHold
+            RuleKind.RELAY -> spriteFlick
+            RuleKind.BREATHE -> spriteDrag
+            RuleKind.GROW -> spriteFlick
+            RuleKind.STILL -> spriteDrag
+        } ?: return
 
-        linePaint.color = rgb(Palette.INK.toLong(), if (note.awake) 85 else 20)
-        linePaint.strokeWidth = 0.9f
-        c.drawLine(sx(a.x), sy(a.y), sx(b.x), sy(b.y), linePaint)
+        val targetW = u(note.length * note.scale * 2.0)
+        val ratio = sprite.height.toFloat() / sprite.width.toFloat()
+        val targetH = max(targetW * ratio * 0.55f, 6f * density)
+        val left = sx(pos.x) - targetW / 2f
+        val top = sy(pos.y) - targetH / 2f
+
+        fillPaint.colorFilter = PorterDuffColorFilter(rgb(note.rgb), PorterDuff.Mode.SRC_IN)
+        c.save()
+        c.rotate(Math.toDegrees(note.drawAngle).toFloat(), sx(pos.x), sy(pos.y))
+        c.drawBitmap(sprite, null, RectF(left, top, left + targetW, top + targetH), fillPaint)
+        c.restore()
+        fillPaint.colorFilter = null
     }
 
     private fun drawCores(c: Canvas, pcx: Int, pcy: Int) {
@@ -294,11 +324,21 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
 
     private fun drawWaves(c: Canvas) {
+        for (chime in world.chimes) {
+            val r = 9f * density
+            val cx = camX + (chime.x - camX)
+            fillPaint.color = rgb(Palette.INK.toLong(), 190)
+            c.save()
+            c.rotate((chime.pitch * 47).toFloat(), sx(cx), sy(chime.y))
+            c.drawBitmap(spriteHit, null, RectF(sx(cx) - r, sy(chime.y) - r, sx(cx) + r, sy(chime.y) + r), fillPaint)
+            c.restore()
+        }
+
         for (wave in world.waves) {
-            linePaint.color = rgb(Palette.ROSE.toLong(), (130 * wave.energy).toInt().coerceIn(10, 150))
+            linePaint.color = rgb(Palette.RED.toLong(), (130 * wave.energy).toInt().coerceIn(10, 150))
             linePaint.strokeWidth = 1.2f * density
             c.drawCircle(sx(wave.x), sy(wave.y), u(wave.radius), linePaint)
-            linePaint.color = rgb(Palette.ROSE.toLong(), (34 * wave.energy).toInt())
+            linePaint.color = rgb(Palette.RED.toLong(), (34 * wave.energy).toInt())
             linePaint.strokeWidth = 6f * density
             c.drawCircle(sx(wave.x), sy(wave.y), u(wave.radius), linePaint)
         }
@@ -331,7 +371,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         path.close()
         fillPaint.color = rgb(Palette.INK.toLong(), 246)
         c.drawPath(path, fillPaint)
-        fillPaint.color = rgb(Palette.ROSE.toLong(), 255)
+        fillPaint.color = rgb(Palette.RED.toLong(), 255)
         c.drawCircle(x, y, 2.4f * density, fillPaint)
     }
 
@@ -356,9 +396,9 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         linePaint.color = rgb(Palette.INK.toLong(), 55)
         linePaint.strokeWidth = 1.2f * density
         c.drawCircle(cx, cy, 26f * density, linePaint)
-        linePaint.color = rgb(Palette.ROSE.toLong(), 200)
+        linePaint.color = rgb(Palette.RED.toLong(), 200)
         c.drawCircle(cx, cy, 13f * density, linePaint)
-        fillPaint.color = rgb(Palette.ROSE.toLong(), 235)
+        fillPaint.color = rgb(Palette.RED.toLong(), 235)
         c.drawCircle(cx, cy, 3.2f * density, fillPaint)
 
         // 摇杆
@@ -371,7 +411,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
         if (toast.isNotEmpty() && System.currentTimeMillis() < toastUntil) {
             textPaint.textSize = 12f * density
-            textPaint.color = rgb(Palette.GOLD.toLong(), 235)
+            textPaint.color = rgb(Palette.YELLOW.toLong(), 235)
             textPaint.textAlign = Paint.Align.CENTER
             c.drawText(toast, w / 2f, h * 0.30f, textPaint)
             textPaint.textAlign = Paint.Align.LEFT
