@@ -299,6 +299,29 @@ class ShapeField(
         for (zy in z0y..z1y) for (zx in z0x..z1x) {
             val geom = FieldGeom.of(zx, zy, seed, mutationOf(zx, zy), biasOf(zx, zy))
             if (geom.lines.isEmpty()) continue
+            // 被改写过的块：线灵会绕着母题转（记忆）
+            val mut = mutationOf(zx, zy)
+            if (Mut.any(mut) && geom.motifR > 0.0) {
+                val hb = hashOf(zx, zy, 91L)
+                val count = 2 + Mut.circle(mut) + Mut.square(mut) + Mut.triangle(mut) + Mut.solid(mut)
+                for (k in 0 until count.coerceAtMost(6)) {
+                    val hid = hashOf(zx * 71 + k, zy * 29, 97L)
+                    if (absorbed[hid] != null && clock < absorbed[hid]!!) continue
+                    val speed = 0.35 + (hid ushr 5 and 0xF) * 0.03
+                    val a = clock * speed + (hid ushr 12) % 628 / 100.0
+                    val rad = geom.motifR * (1.25 + (k % 3) * 0.28)
+                    val ox = geom.motifX + cos(a) * rad
+                    val oy = geom.motifY + sin(a) * rad
+                    if (ox < x - reach || ox > x + reach || oy < y - reach || oy > y + reach) continue
+                    val dom = when {
+                        Mut.solid(mut) > 0 -> SShape.SQUARE
+                        Mut.triangle(mut) >= Mut.circle(mut) && Mut.triangle(mut) >= Mut.square(mut) -> SShape.TRIANGLE
+                        Mut.square(mut) >= Mut.circle(mut) -> SShape.SQUARE
+                        else -> SShape.CIRCLE
+                    }
+                    out.add(Spirit(hid, ox, oy, dom, geom.main, (a % 6.283) / 6.283, a + Math.PI / 2, 3))
+                }
+            }
             for ((i, seg) in geom.lines.withIndex()) {
                 val per = 1 + ((hashOf(zx * 31 + i, zy, 7L) ushr 8) % 2).toInt()
                 for (k in 0 until per) {

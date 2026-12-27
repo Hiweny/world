@@ -315,6 +315,19 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                     c.drawCircle(sx(sp.x), sy(sp.y), rr, line)
                     c.drawCircle(sx(sp.x), sy(sp.y), rr * 2.0f, line)
                 }
+                3 -> { // 绕母题：小三角 + 光点
+                    fill.color = rgb(sp.color, 210)
+                    c.drawCircle(sx(sp.x), sy(sp.y), rr * 0.9f, fill)
+                    line.color = rgb(sp.color, 150)
+                    line.strokeWidth = 1f * density
+                    val q = rr * 2.6f
+                    val tri = Path()
+                    tri.moveTo(sx(sp.x), sy(sp.y) - q)
+                    tri.lineTo(sx(sp.x) + q * 0.8f, sy(sp.y) + q * 0.6f)
+                    tri.lineTo(sx(sp.x) - q * 0.8f, sy(sp.y) + q * 0.6f)
+                    tri.close()
+                    c.drawPath(tri, line)
+                }
                 else -> { // 环流：方形
                     line.color = rgb(sp.color, 235)
                     line.strokeWidth = 1.3f * density
