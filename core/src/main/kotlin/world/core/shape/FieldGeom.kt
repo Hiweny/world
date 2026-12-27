@@ -91,7 +91,7 @@ object FieldGeom {
             )
     }
 
-    fun of(zx: Int, zy: Int, seed: Long, mutate: Int = 0, bias: Double = 0.0): ZoneGeom {
+    fun of(zx: Int, zy: Int, seed: Long, mutate: Int = 0, bias: Double = 0.0, time: Double = 0.0): ZoneGeom {
         // 大区：每 3×3 块共享一套疏密，避免整张图一个样；有的区干脆是空地
         val dx = Math.floorDiv(zx, 3)
         val dy = Math.floorDiv(zy, 3)
@@ -127,7 +127,8 @@ object FieldGeom {
         }
 
         // 角度：每格自己挑，互不平行，因此永远不会拼成网格；被嵌入过就转一个角度
-        val baseAngle = fa * PI * 0.42 + ((h ushr 24) % 4) * PI / 12.0 + bias + Mut.circle(mutate) * PI / 18.0
+        val baseAngle = fa * PI * 0.42 + ((h ushr 24) % 4) * PI / 12.0 + bias +
+            Mut.circle(mutate) * PI / 18.0 + if (Mut.any(mutate)) sin(time * 0.12 + zx + zy) * 0.12 else 0.0
         val kinds = intArrayOf(2, 3, 3, 4, 4, 5)
         val lineCount = (kinds[((h ushr 32) % kinds.size).toInt()] * density).toInt().coerceAtLeast(4) + Mut.circle(mutate)
         val lines = ArrayList<Seg>(lineCount)
@@ -151,6 +152,22 @@ object FieldGeom {
         val r = ZONE * (0.07 + (fd * 0.5 + 0.5) * 0.10 + (h ushr 40) % 40 / 1000.0) *
             (1.0 + Mut.triangle(mutate) * 0.22)
         val motif = ((h ushr 44) % 3).toInt()
+        // 符号：未改写是母题本身；被圆/方/三角改过，内芯换成对应记号；升过维，换成立方记号
+        val cLevel = Mut.circle(mutate)
+        val sLevel = Mut.square(mutate)
+        val tLevel = Mut.triangle(mutate)
+        val solidLevel = Mut.solid(mutate)
+        if (Mut.any(mutate)) {
+            loops.clear()
+            fills.clear()
+            val rr = r * 0.75
+            when {
+                solidLevel > 0 -> { loops.add(poly(px, py, 4, rr, PI / 4)); fills.add(poly(px, py, 4, rr * 0.45, PI / 4)) }
+                cLevel >= sLevel && cLevel >= tLevel -> { loops.add(poly(px, py, 18, rr, 0.0)); fills.add(poly(px, py, 18, rr * 0.35, 0.0)) }
+                sLevel >= tLevel -> { loops.add(poly(px, py, 4, rr, 0.0)); fills.add(poly(px, py, 4, rr * 0.42, 0.0)) }
+                else -> { loops.add(poly(px, py, 3, rr, 0.0)); fills.add(poly(px, py, 3, rr * 0.42, 0.0)) }
+            }
+        }
         when (motif) {
             0 -> { loops.add(poly(px, py, 6, r, 0.0)); loops.add(poly(px, py, 6, r * 0.52, PI / 6)) ; fills.add(poly(px, py, 6, r * 0.24, 0.0)) }
             1 -> { loops.add(poly(px, py, 3, r, baseAngle)); loops.add(poly(px, py, 3, r * 0.58, baseAngle + PI)) ; fills.add(poly(px, py, 3, r * 0.22, baseAngle)) }

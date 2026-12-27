@@ -88,7 +88,7 @@ object PvRender {
 
         // 构筑：长直线 → 色板 → 闭合母题
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
-            val z = FieldGeom.of(zx, zy, field.seed, field.mutationOf(zx, zy))
+            val z = FieldGeom.of(zx, zy, field.seed, field.mutationOf(zx, zy), field.biasOf(zx, zy), field.clockNow())
             for (seg in z.lines) {
                 val mx = (seg.x0 + seg.x1) / 2
                 val my = (seg.y0 + seg.y1) / 2

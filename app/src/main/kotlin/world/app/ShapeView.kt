@@ -287,6 +287,14 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 c.drawPath(poly, line)
                 c.restore()
             }
+            // 刚被改写的块：一圈往外走的余波
+            val age = field.ageOf(zx, zy)
+            if (age in 0.0..3.2) {
+                val k2 = (age / 3.2)
+                line.color = rgb(z.main, ((1 - k2) * 150).toInt())
+                line.strokeWidth = 1.6f * density
+                c.drawCircle(sx(z.motifX), sy(z.motifY), u(z.motifR * (1.0 + k2 * 3.2)), line)
+            }
             drawSlabs(c, z)
         }
 
@@ -343,11 +351,13 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
 
     private fun geom(zx: Int, zy: Int): ZoneGeom {
         val k = (zx.toLong() shl 32) xor (zy.toLong() and 0xFFFFFFFFL)
-        val m = field.mutationOf(zx, zy)
-        geomCache[k]?.let { if (it.kind == m || true) return it }
-        val g = FieldGeom.of(zx, zy, field.seed, field.mutationOf(zx, zy))
-        if (geomCache.size > 220) geomCache.clear()
-        geomCache[k] = g
+        val bias = field.biasOf(zx, zy)
+        val tick = ((field.clockNow() * 0.8).toInt()) + ((bias * 16).toInt() shl 20)
+        val ck = k xor (tick.toLong() shl 8)
+        geomCache[ck]?.let { return it }
+        val g = FieldGeom.of(zx, zy, field.seed, field.mutationOf(zx, zy), bias, field.clockNow())
+        if (geomCache.size > 260) geomCache.clear()
+        geomCache[ck] = g
         return g
     }
 

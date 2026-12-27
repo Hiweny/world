@@ -56,6 +56,8 @@ class ShapeField(
     val sockets = HashMap<Long, Socket?>()
     /** 被玩家嵌入改写过的块：key → 改写次数。 */
     val mutation = HashMap<Long, Int>()
+    /** 每块最后一次被改写的时间，用来算传导的衰减。 */
+    private val mutatedAt = HashMap<Long, Double>()
     private val socketsByZone = HashMap<Long, List<Socket>>()
 
     /** 玩家碰撞半径（世界单位）。 */
@@ -79,12 +81,17 @@ class ShapeField(
         return FieldGeom.of(zx, zy, seed, mutationOf(zx, zy), biasOf(zx, zy))
     }
 
-    /** 邻块被改写过，会把角度往自己这边带一点——改写会传导。 */
+    /** 邻块被改写过，会把角度往自己这边带一点；改写刚发生时有“余波”，随时间衰减。 */
     fun biasOf(zx: Int, zy: Int): Double {
         var sum = 0.0
         for (dy in -1..1) for (dx in -1..1) {
             if (dx == 0 && dy == 0) continue
-            if (mutationOf(zx + dx, zy + dy) > 0) sum += 0.05
+            val nk = key(zx + dx, zy + dy)
+            if ((mutation[nk] ?: 0) == 0) continue
+            val when0 = mutatedAt[nk] ?: -100.0
+            val age = (clock - when0).coerceAtLeast(0.0)
+            val decay = Math.exp(-age / 6.0)
+            sum += 0.05 + 0.10 * decay
         }
         return sum
     }
@@ -95,9 +102,13 @@ class ShapeField(
     fun mutateAt(zx: Int, zy: Int, shape: SShape) {
         val k = key(zx, zy)
         mutation[k] = Mut.add(mutation[k] ?: 0, shape)
+        mutatedAt[k] = clock
         socketsByZone.remove(k xor 0x5DEECE66DL)
         sockets.remove(k)
     }
+
+    /** 距离上一次改写多久了（秒）；从没改过返回一个很大的数。 */
+    fun ageOf(zx: Int, zy: Int): Double = clock - (mutatedAt[key(zx, zy)] ?: -999.0)
 
     fun cellOf(x: Double): Int = Math.floor(x / FieldGeom.ZONE).toInt()
 
@@ -197,6 +208,7 @@ class ShapeField(
                     if (s.threeD) {
                         val kk = key(cellOf(s.x), cellOf(s.y))
                         mutation[kk] = Mut.addSolid(mutation[kk] ?: 0)
+                        mutatedAt[kk] = clock
                     }
                     bursts.add(Burst(s.x, s.y, s.color, s.shape))
                     cutscene = Cutscene(s.x, s.y, s.shape, s.color, zoneAt(s.x, s.y).kind)
