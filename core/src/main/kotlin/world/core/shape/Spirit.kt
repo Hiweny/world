@@ -14,5 +14,7 @@ class Spirit(
     val color: Long,
     /** 0..1，沿线走过多少。用于朝向与拖尾。 */
     val t: Double,
-    val angle: Double
+    val angle: Double,
+    /** 0 顺流 / 1 逆流 / 2 环流 —— 决定它给哪种形状充能。 */
+    val kind: Int = 0
 )

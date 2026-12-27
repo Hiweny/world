@@ -75,13 +75,27 @@ object FieldGeom {
      * @param mutate 这一块被玩家嵌入过几次。每嵌一次，构筑会转一个角度、多一条线、换一次颜色，
      *               永久留在世界上。
      */
-    fun of(zx: Int, zy: Int, seed: Long, mutate: Int = 0): ZoneGeom {
+    /** 三个倍频的平滑噪声：值域大约 [-1, 1]，相邻坐标连续。 */
+    fun field(x: Double, y: Double, seed: Long, salt: Double): Double {
+        val p = (seed % 1000) * 0.017 + salt
+        return (
+            sin(x * 0.0011 + p) * cos(y * 0.0013 - p * 1.7) * 0.6 +
+                sin((x + y) * 0.0023 + p * 2.3) * 0.3 +
+                sin(x * 0.0047 - y * 0.0041 + p * 3.1) * 0.1
+            )
+    }
+
+    fun of(zx: Int, zy: Int, seed: Long, mutate: Int = 0, bias: Double = 0.0): ZoneGeom {
         // 大区：每 3×3 块共享一套疏密，避免整张图一个样；有的区干脆是空地
         val dx = Math.floorDiv(zx, 3)
         val dy = Math.floorDiv(zy, 3)
         val hd = hash(dx, dy, seed, 5L)
-        val density = 0.6 + (hd ushr 8) % 100 / 100.0        // 0.6 ~ 1.6
-        val empty = (hd ushr 20) % 7 == 0L                    // 七分之一的大区是留白
+        val gx = zx * ZONE + ZONE / 2
+        val gy = zy * ZONE + ZONE / 2
+        val fd = field(gx, gy, seed, 0.0)                     // 密度场
+        val fa = field(gx, gy, seed, 11.0)                    // 走向场
+        val density = 1.35 + fd * 0.35                        // 约 1.0 ~ 1.7
+        val empty = fd < -0.90
 
         val h = hash(zx, zy, seed, 11L)
         val hc = hash(zx, zy, seed, 23L)
@@ -107,9 +121,9 @@ object FieldGeom {
         }
 
         // 角度：每格自己挑，互不平行，因此永远不会拼成网格；被嵌入过就转一个角度
-        val baseAngle = ((h ushr 24) % 12) * PI / 12.0 + 0.13 + Mut.circle(mutate) * PI / 18.0
+        val baseAngle = fa * PI * 0.42 + ((h ushr 24) % 4) * PI / 12.0 + bias + Mut.circle(mutate) * PI / 18.0
         val kinds = intArrayOf(2, 3, 3, 4, 4, 5)
-        val lineCount = (kinds[((h ushr 32) % kinds.size).toInt()] * density).toInt() + Mut.circle(mutate)
+        val lineCount = (kinds[((h ushr 32) % kinds.size).toInt()] * density).toInt().coerceAtLeast(3) + Mut.circle(mutate)
         val lines = ArrayList<Seg>(lineCount)
         for (k in 0 until lineCount) {
             val hk = hash(zx, zy, seed, 101L + k)
@@ -128,7 +142,8 @@ object FieldGeom {
         // 闭合图形：一格一个母题，大小按格子的分量
         val loops = ArrayList<DoubleArray>()
         val fills = ArrayList<DoubleArray>()
-        val r = ZONE * (0.09 + (h ushr 40) % 70 / 1000.0) * (1.0 + Mut.triangle(mutate) * 0.22)
+        val r = ZONE * (0.07 + (fd * 0.5 + 0.5) * 0.10 + (h ushr 40) % 40 / 1000.0) *
+            (1.0 + Mut.triangle(mutate) * 0.22)
         val motif = ((h ushr 44) % 3).toInt()
         when (motif) {
             0 -> { loops.add(poly(px, py, 6, r, 0.0)); loops.add(poly(px, py, 6, r * 0.52, PI / 6)) ; fills.add(poly(px, py, 6, r * 0.24, 0.0)) }

@@ -220,9 +220,16 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         // 2. 构筑：实心母题 → 闭合线 → 色板 → 长直线
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
             val z = geom(zx, zy)
-            line.color = rgb(z.main, 140)
-            line.strokeWidth = 1.2f * density
-            for (seg in z.lines) c.drawLine(sx(seg.x0), sy(seg.y0), sx(seg.x1), sy(seg.y1), line)
+            for (seg in z.lines) {
+                // 景深：离得越远越淡、越细
+                val mx = (seg.x0 + seg.x1) / 2
+                val my = (seg.y0 + seg.y1) / 2
+                val d = hypot(mx - camX, my - camY)
+                val near = (1.0 - (d / 2400.0).coerceIn(0.0, 0.45))
+                line.color = rgb(z.main, (185 * near).toInt().coerceIn(60, 255))
+                line.strokeWidth = (1.5 * near).toFloat() * density
+                c.drawLine(sx(seg.x0), sy(seg.y0), sx(seg.x1), sy(seg.y1), line)
+            }
             for (f in z.fills) {
                 val poly = Path()
                 poly.moveTo(sx(f[0]), sy(f[1]))
@@ -253,11 +260,27 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         // 线灵
         for (sp in field.spiritsNear(camX, camY, VIEW_W * 1.4)) {
             val rr = u(4.2)
-            fill.color = rgb(sp.color, 150)
-            c.drawCircle(sx(sp.x), sy(sp.y), rr, fill)
-            line.color = rgb(sp.color, 220)
-            line.strokeWidth = 1f * density
-            c.drawCircle(sx(sp.x), sy(sp.y), rr * 1.9f, line)
+            when (sp.kind) {
+                0 -> { // 顺流：实心 + 单环
+                    fill.color = rgb(sp.color, 170)
+                    c.drawCircle(sx(sp.x), sy(sp.y), rr, fill)
+                    line.color = rgb(sp.color, 230)
+                    line.strokeWidth = 1f * density
+                    c.drawCircle(sx(sp.x), sy(sp.y), rr * 1.9f, line)
+                }
+                1 -> { // 逆流：空心 + 双环
+                    line.color = rgb(sp.color, 235)
+                    line.strokeWidth = 1.3f * density
+                    c.drawCircle(sx(sp.x), sy(sp.y), rr, line)
+                    c.drawCircle(sx(sp.x), sy(sp.y), rr * 2.0f, line)
+                }
+                else -> { // 环流：方形
+                    line.color = rgb(sp.color, 235)
+                    line.strokeWidth = 1.3f * density
+                    val q = rr * 1.4f
+                    c.drawRect(sx(sp.x) - q, sy(sp.y) - q, sx(sp.x) + q, sy(sp.y) + q, line)
+                }
+            }
         }
 
         // 3. 缺口：落在族线上，一眼能看出“线被切了一个口”

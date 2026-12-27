@@ -88,9 +88,15 @@ object PvRender {
         // 构筑：长直线 → 色板 → 闭合母题
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
             val z = FieldGeom.of(zx, zy, field.seed, field.mutationOf(zx, zy))
-            g.color = rgb(z.main, 140)
-            g.stroke = BasicStroke(1.2f)
-            for (seg in z.lines) g.drawLine(sx(seg.x0).toInt(), sy(seg.y0).toInt(), sx(seg.x1).toInt(), sy(seg.y1).toInt())
+            for (seg in z.lines) {
+                val mx = (seg.x0 + seg.x1) / 2
+                val my = (seg.y0 + seg.y1) / 2
+                val d = kotlin.math.hypot(mx - camX, my - camY)
+                val near = 1.0 - (d / 2400.0).coerceIn(0.0, 0.45)
+                g.color = rgb(z.main, (185 * near).toInt().coerceIn(60, 255))
+                g.stroke = BasicStroke((1.5 * near).toFloat())
+                g.drawLine(sx(seg.x0).toInt(), sy(seg.y0).toInt(), sx(seg.x1).toInt(), sy(seg.y1).toInt())
+            }
             for (f in z.fills) {
                 val poly = Path2D.Float()
                 poly.moveTo(sx(f[0]), sy(f[1]))

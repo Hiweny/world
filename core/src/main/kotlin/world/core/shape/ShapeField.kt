@@ -70,7 +70,17 @@ class ShapeField(
     fun zoneAt(x: Double, y: Double): ZoneGeom {
         val zx = Math.floor(x / FieldGeom.ZONE).toInt()
         val zy = Math.floor(y / FieldGeom.ZONE).toInt()
-        return FieldGeom.of(zx, zy, seed, mutationOf(zx, zy))
+        return FieldGeom.of(zx, zy, seed, mutationOf(zx, zy), biasOf(zx, zy))
+    }
+
+    /** 邻块被改写过，会把角度往自己这边带一点——改写会传导。 */
+    fun biasOf(zx: Int, zy: Int): Double {
+        var sum = 0.0
+        for (dy in -1..1) for (dx in -1..1) {
+            if (dx == 0 && dy == 0) continue
+            if (mutationOf(zx + dx, zy + dy) > 0) sum += 0.05
+        }
+        return sum
     }
 
     fun mutationOf(zx: Int, zy: Int): Int = mutation[key(zx, zy)] ?: 0
@@ -220,7 +230,7 @@ class ShapeField(
         val z0y = Math.floor((y - reach) / FieldGeom.ZONE).toInt()
         val z1y = Math.floor((y + reach) / FieldGeom.ZONE).toInt()
         for (zy in z0y..z1y) for (zx in z0x..z1x) {
-            val geom = FieldGeom.of(zx, zy, seed, mutationOf(zx, zy))
+            val geom = FieldGeom.of(zx, zy, seed, mutationOf(zx, zy), biasOf(zx, zy))
             if (geom.lines.isEmpty()) continue
             for ((i, seg) in geom.lines.withIndex()) {
                 val per = 1 + ((hashOf(zx * 31 + i, zy, 7L) ushr 8) % 2).toInt()
@@ -231,14 +241,17 @@ class ShapeField(
                     if (respawn != null && clock < respawn) continue
                     val phase = (hid ushr 20) and 0xFFFF
                     val speed = 0.035 + (hid ushr 4 and 0xF) * 0.004
-                    val u = ((clock * speed + phase / 65536.0) % 1.0)
+                    var u = ((clock * speed + phase / 65536.0) % 1.0)
+                    if (kindOf(hid) == 1) u = 1.0 - u
+                    if (kindOf(hid) == 2) u = 0.5 + 0.5 * sin(clock * 0.35 + phase * 0.01)
                     val sx = seg.x0 + (seg.x1 - seg.x0) * u
                     val sy = seg.y0 + (seg.y1 - seg.y0) * u
                     if (sx < x - reach || sx > x + reach || sy < y - reach || sy > y + reach) continue
-                    val sh = SShape.entries[((hid ushr 36) % 3).toInt()]
+                    val kind = ((hid ushr 36) % 3).toInt()
+                    val sh = SShape.entries[kind]
                     out.add(
                         Spirit(id, sx, sy, sh, geom.main, u,
-                            Math.atan2(seg.y1 - seg.y0, seg.x1 - seg.x0))
+                            Math.atan2(seg.y1 - seg.y0, seg.x1 - seg.x0), kind)
                     )
                 }
             }
@@ -255,6 +268,8 @@ class ShapeField(
     }
 
     fun clockNow(): Double = clock
+
+    private fun kindOf(hid: Long): Int = ((hid ushr 36) % 3).toInt()
 
     private fun hashOf(zx: Int, zy: Int, salt: Long): Long {
         var h = seed xor (zx * 0x9E3779B97F4A7C15uL.toLong()) xor (zy * 0xC2B2AE3D27D4EB4FuL.toLong()) xor (salt * 0xD6E8FEB86659FD93uL.toLong())
