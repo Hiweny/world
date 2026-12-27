@@ -370,11 +370,28 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         val fade = (1.0 - p).coerceIn(0.0, 1.0)
         val cx = sx(cs.x)
         val cy = sy(cs.y)
+        val accent = rgb(cs.color)
+
+        // 0. 起始白闪
+        val flash = (1.0 - p * 6.0).coerceIn(0.0, 1.0)
+        if (flash > 0.0) {
+            fill.color = Color.argb((flash * 90).toInt(), 255, 255, 255)
+            c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fill)
+        }
+
+        // 1. 冲击波：一圈扩到屏幕外的圆
+        val shock = u(p * 760.0)
+        line.color = Color.argb(((1 - p) * 230).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent))
+        line.strokeWidth = ((4.5 * (1 - p) + 0.8) * density).toFloat()
+        c.drawCircle(cx, cy, shock, line)
+        line.color = Color.argb(((1 - p) * 120).toInt(), 255, 255, 255)
+        line.strokeWidth = 1.4f * density
+        c.drawCircle(cx, cy, shock * 0.74f, line)
 
         // 1. 形状分裂、旋转、放大
         for (k in 0 until 4) {
-            val grow = 1.0 + p * (2.2 + k * 0.85)
-            val r = 11.0 * grow + k * 4.0
+            val grow = 1.0 + p * (5.4 + k * 1.9)
+            val r = 11.0 * grow + k * 6.0
             line.color = rgb(cs.color, (fade * (200 - k * 40)).toInt().coerceIn(0, 255))
             line.strokeWidth = (2.4f - k * 0.35f) * density
             c.drawPath(shapePathScreen(cx, cy, u(r), cs.shape, p * Math.PI * (1.0 + k * 0.5)), line)
@@ -384,8 +401,8 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         for (k in 0 until 12) {
             val a = k * Math.PI / 6.0 + p * 0.35
             val len = u(p * 260.0)
-            line.color = rgb(cs.color, (fade * 90).toInt())
-            line.strokeWidth = 1.1f * density
+            line.color = rgb(cs.color, (fade * 150).toInt())
+            line.strokeWidth = 1.5f * density
             c.drawLine(cx, cy, cx + (cos(a) * len).toFloat(), cy + (sin(a) * len * ISO).toFloat(), line)
         }
 
@@ -393,7 +410,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         val radius = (u(p * 420.0)).coerceAtLeast(1f)
         val shader = RadialGradient(
             cx, cy, radius,
-            intArrayOf(Color.argb((70 * fade).toInt(), Color.red(rgb(cs.color)), Color.green(rgb(cs.color)), Color.blue(rgb(cs.color))), Color.TRANSPARENT),
+            intArrayOf(Color.argb((115 * fade).toInt(), Color.red(accent), Color.green(accent), Color.blue(accent)), Color.TRANSPARENT),
             null, Shader.TileMode.CLAMP
         )
         fill.shader = shader
@@ -401,10 +418,16 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         fill.shader = null
 
         // 4. 上下黑边
-        val barH = (cs.bars * 46f * density).toFloat()
-        fill.color = Color.BLACK
-        c.drawRect(0f, 0f, width.toFloat(), barH, fill)
-        c.drawRect(0f, height - barH, width.toFloat(), height.toFloat(), fill)
+        val barH = (cs.bars * 52f * density).toFloat()
+        if (barH > 0.5f) {
+            fill.color = Color.rgb(4, 4, 10)
+            c.drawRect(0f, 0f, width.toFloat(), barH, fill)
+            c.drawRect(0f, height - barH, width.toFloat(), height.toFloat(), fill)
+            line.color = Color.argb((cs.bars * 150).toInt(), 210, 220, 245)
+            line.strokeWidth = 1f * density
+            c.drawLine(0f, barH, width.toFloat(), barH, line)
+            c.drawLine(0f, height - barH, width.toFloat(), height - barH, line)
+        }
     }
 
     private fun drawHud(c: Canvas, w: Float, h: Float) {
@@ -540,6 +563,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                     }
                 }
                 if (x < 250f * density && y < 70f * density) {
+                    android.util.Log.i("World", "cutscene triggered from HUD")
                     field.triggerCutscene()
                     toast = "过场 · 几何运动"
                     toastUntil = System.currentTimeMillis() + 900

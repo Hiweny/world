@@ -55,10 +55,11 @@ jobs:
             adb shell input tap 120 60
             sleep 1
             adb exec-out screencap -p > shot-cut-1.png
-            sleep 1
+            sleep 2
             adb exec-out screencap -p > shot-cut-2.png
-            sleep 1
+            sleep 2
             adb exec-out screencap -p > shot-cut-3.png
+            adb logcat -d | grep -i "cutscene triggered" | tail -2
             adb shell input swipe 700 500 1100 400 400
             sleep 5
             adb exec-out screencap -p > shot-02.png

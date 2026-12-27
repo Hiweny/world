@@ -16,18 +16,18 @@ class Cutscene(
 ) {
     var t: Double = 0.0
 
-    val duration: Double = 1.7
+    val duration: Double = 2.6
     val alive: Boolean get() = t < duration
     val p: Double get() = (t / duration).coerceIn(0.0, 1.0)
 
     /** 0→1→0 的镜头推近。 */
-    val zoom: Double get() = 1.0 + 0.17 * kotlin.math.sin(Math.PI * p)
+    val zoom: Double get() = 1.0 + 0.30 * kotlin.math.sin(Math.PI * p)
 
     /** 上下黑边的高度（世界无关，交给渲染层按像素算）。 */
     val bars: Double get() = kotlin.math.sin(Math.PI * p)
 
     /** 演出前段几乎定格，后段恢复。 */
-    val timeScale: Double get() = if (p < 0.45) 0.25 else 0.25 + (p - 0.45) / 0.55 * 0.75
+    val timeScale: Double get() = if (p < 0.55) 0.12 else 0.12 + (p - 0.55) / 0.45 * 0.88
 
     fun update(dt: Double) {
         t += dt
