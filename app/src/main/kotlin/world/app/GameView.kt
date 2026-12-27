@@ -56,7 +56,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var viewScale = 1f
     private var camX = 0.0
     private var camY = 0.0
-    private val viewWidthUnits = 150.0
+    private val viewWidthUnits = 190.0
 
     private var inputX = 0.0
     private var inputY = 0.0
@@ -279,13 +279,14 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             RuleKind.STILL -> spriteDrag
         } ?: return
 
-        val targetW = u(note.length * note.scale * 2.0)
+        val targetW = u(note.length * note.scale * 2.4)
         val ratio = sprite.height.toFloat() / sprite.width.toFloat()
         val targetH = max(targetW * ratio * 0.55f, 6f * density)
         val left = sx(pos.x) - targetW / 2f
         val top = sy(pos.y) - targetH / 2f
 
-        fillPaint.colorFilter = PorterDuffColorFilter(rgb(note.rgb), PorterDuff.Mode.SRC_IN)
+        fillPaint.colorFilter = null
+        fillPaint.color = Color.argb(235, 255, 255, 255)
         c.save()
         c.rotate(Math.toDegrees(note.drawAngle).toFloat(), sx(pos.x), sy(pos.y))
         c.drawBitmap(sprite, null, RectF(left, top, left + targetW, top + targetH), fillPaint)
