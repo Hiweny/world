@@ -272,16 +272,17 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val rule = world.effectiveRule(chunk, note)
         val sprite = when (rule) {
             RuleKind.TRAVEL -> spriteClick
-            RuleKind.ORBIT -> spriteHold
-            RuleKind.RELAY -> spriteFlick
             RuleKind.BREATHE -> spriteDrag
+            RuleKind.RELAY -> spriteFlick
+            RuleKind.ORBIT -> spriteFlick
             RuleKind.GROW -> spriteFlick
             RuleKind.STILL -> spriteDrag
         } ?: return
 
-        val targetW = u(note.length * note.scale * 2.4)
+        // 贴图别撑满：它只是世界里的一枚符号，不是 UI 卡片
+        val targetW = min(u(note.length * note.scale * 1.5), 26f * density)
         val ratio = sprite.height.toFloat() / sprite.width.toFloat()
-        val targetH = max(targetW * ratio * 0.55f, 6f * density)
+        val targetH = min(targetW * ratio, 14f * density)
         val left = sx(pos.x) - targetW / 2f
         val top = sy(pos.y) - targetH / 2f
 
