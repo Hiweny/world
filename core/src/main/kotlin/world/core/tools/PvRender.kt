@@ -178,9 +178,10 @@ object PvRender {
     private fun shapePath(x: Double, y: Double, r: Double, shape: SShape, rot: Double): Path2D.Float {
         val p = Path2D.Float()
         when (shape) {
-            SShape.CIRCLE -> p.append(
-                java.awt.geom.Ellipse2D.Float(sx(x) - u(r), sy(y) - vv(r), u(r) * 2, vv(r) * 2), false
-            )
+            SShape.CIRCLE -> {
+                val rr = u(r)
+                p.append(java.awt.geom.Ellipse2D.Float(sx(x) - rr, sy(y) - rr, rr * 2, rr * 2), false)
+            }
             SShape.SQUARE -> {
                 p.moveTo(sx(x - r), sy(y - r)); p.lineTo(sx(x + r), sy(y - r))
                 p.lineTo(sx(x + r), sy(y + r)); p.lineTo(sx(x - r), sy(y + r)); p.closePath()

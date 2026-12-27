@@ -77,6 +77,9 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
 
     private var shapeRects = ArrayList<Pair<SShape, RectF>>()
     private val geomCache = HashMap<Long, ZoneGeom>()
+    /** 玩家身后的拖影：最近若干个位置。 */
+    private val trail = ArrayList<FloatArray>()
+    private var lastTrailAt = 0.0
     private var dashRect = RectF()
 
     init {
@@ -169,6 +172,11 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 sound.reject()
                 performHapticFeedback(HapticFeedbackConstants.REJECT)
             }
+            if (time - lastTrailAt > 0.035) {
+                lastTrailAt = time
+                trail.add(floatArrayOf(field.px.toFloat(), field.py.toFloat()))
+                if (trail.size > 16) trail.removeAt(0)
+            }
             val cs = field.cutscene
             push = cs?.zoom ?: 1.0
             val tx = cs?.x ?: field.px
@@ -245,6 +253,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             }
         }
 
+        drawTrail(c)
         drawPlayer(c)
         field.cutscene?.let { drawCutscene(c, it) }
         drawHud(c, w, h)
@@ -343,8 +352,32 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         }
     }
 
+    /** 拖影：一条逐渐变细的折线，只在不怎么动的时候消失。 */
+    private fun drawTrail(c: Canvas) {
+        if (trail.size < 3) return
+        for (i in 1 until trail.size) {
+            val a = i.toFloat() / trail.size
+            val p0 = trail[i - 1]
+            val p1 = trail[i]
+            line.color = rgb(Palette.PINK.toLong(), (a * 70).toInt())
+            line.strokeWidth = (a * 5f) * density
+            c.drawLine(sx(p0[0].toDouble()), sy(p0[1].toDouble()), sx(p1[0].toDouble()), sy(p1[1].toDouble()), line)
+        }
+        // 太静止就把尾巴收掉
+        if (trail.size > 8 && hypot(field.vx, field.vy) < 6.0) trail.removeAt(0)
+    }
+
     private fun drawPlayer(c: Canvas) {
         val r = field.radius
+        val halo = u(r * 3.2f)
+        val sh = RadialGradient(
+            sx(field.px), sy(field.py), halo,
+            intArrayOf(Color.argb(46, 245, 194, 231), Color.TRANSPARENT),
+            null, Shader.TileMode.CLAMP
+        )
+        fill.shader = sh
+        c.drawCircle(sx(field.px), sy(field.py), halo, fill)
+        fill.shader = null
         // 侧面
         path.reset()
         path.moveTo(sx(field.px - r), sy(field.py + r))
@@ -516,9 +549,10 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     private fun shapePath(x: Double, y: Double, r: Double, shape: SShape, rot: Double): Path {
         path.reset()
         when (shape) {
-            SShape.CIRCLE -> path.addOval(
-                RectF(sx(x) - u(r), sy(y) - vv(r), sx(x) + u(r), sy(y) + vv(r)), Path.Direction.CW
-            )
+            SShape.CIRCLE -> {
+                val rr = u(r)
+                path.addOval(RectF(sx(x) - rr, sy(y) - rr, sx(x) + rr, sy(y) + rr), Path.Direction.CW)
+            }
             SShape.SQUARE -> {
                 path.moveTo(sx(x - r), sy(y - r))
                 path.lineTo(sx(x + r), sy(y - r))
