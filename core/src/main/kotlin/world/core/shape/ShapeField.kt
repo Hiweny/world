@@ -25,6 +25,9 @@ class ShapeField(
 
     var shape: SShape = SShape.CIRCLE
         private set
+    /** 是否已经升维：升维后是球 / 立方 / 棱锥，任何形状的缺口都能进，但要多花一格能量。 */
+    var solid: Boolean = false
+        private set
     var morph: Double = 1.0
 
     /** 形状不对被顶回来的次数，渲染层据此给反馈。 */
@@ -101,6 +104,21 @@ class ShapeField(
         morph = 0.0
     }
 
+    /** 升维要攒够能量；降维随时可以。 */
+    fun toggleSolid(): Boolean {
+        if (!solid) {
+            if (energy.sum() < 3) return false
+            solid = true
+        } else {
+            solid = false
+        }
+        morph = 0.0
+        return true
+    }
+
+    /** 这次嵌入要花几格能量。 */
+    fun fitCost(): Int = if (solid) 2 else 1
+
     fun dash() {
         val sp = hypot(vx, vy)
         val dx = if (sp > 1.0) vx / sp else cos(heading)
@@ -131,8 +149,8 @@ class ShapeField(
             if (s.filled) continue
             val d = hypot(px - s.x, py - s.y)
             if (d < s.r * 0.95) {
-                if (s.shape == shape) {
-                    if (energy[shape.ordinal] <= 0) {
+                if (solid || s.shape == shape) {
+                    if (energy[s.shape.ordinal] <= 0 || energy.sum() < fitCost()) {
                         // 没能量：被顶回去，闪一下，但不消耗
                         val nx = (px - s.x) / (d + 1e-6)
                         val ny = (py - s.y) / (d + 1e-6)
@@ -144,7 +162,7 @@ class ShapeField(
                         starved++
                         continue
                     }
-                    energy[shape.ordinal]--
+                    energy[s.shape.ordinal] = (energy[s.shape.ordinal] - fitCost()).coerceAtLeast(0)
                     s.filled = true
                     s.flash = 1.0
                     fitted++

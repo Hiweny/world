@@ -77,6 +77,10 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     private val path = Path()
 
     private var shapeRects = ArrayList<Pair<SShape, RectF>>()
+    private var morphRect = RectF()
+    private var morphPointer = -1
+    private var morphStartY = 0f
+    private var morphSwiped = false
     private val geomCache = HashMap<Long, ZoneGeom>()
     private var dashRect = RectF()
 
@@ -395,7 +399,63 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         }
     }
 
+    /** 在指定位置画当前形态：平面是轮廓，立体是有面有影的块。 */
+    private fun drawFormation(c: Canvas, cx: Float, cy: Float, r: Float) {
+        if (!field.solid) {
+            line.color = rgb(Palette.PINK.toLong(), 235)
+            line.strokeWidth = 1.8f * density
+            c.drawPath(shapePathScreen(cx, cy, r, field.shape), line)
+            return
+        }
+        when (field.shape) {
+            SShape.CIRCLE -> { // 球
+                val sh = RadialGradient(
+                    cx - r * 0.35f, cy - r * 0.4f, r * 1.6f,
+                    intArrayOf(Color.argb(255, 255, 226, 244), Color.argb(255, 233, 160, 205), Color.argb(255, 122, 74, 110)),
+                    null, Shader.TileMode.CLAMP
+                )
+                fill.shader = sh
+                c.drawCircle(cx, cy, r, fill)
+                fill.shader = null
+            }
+            SShape.SQUARE -> { // 立方
+                val h = r * 0.55f
+                val p = Path()
+                p.moveTo(cx - r, cy + h * 0.4f); p.lineTo(cx, cy - h * 0.35f)
+                p.lineTo(cx + r, cy + h * 0.4f); p.lineTo(cx, cy + h * 1.15f); p.close()
+                fill.color = Color.argb(255, 240, 178, 220)
+                c.drawPath(p, fill)
+                val left = Path()
+                left.moveTo(cx - r, cy + h * 0.4f); left.lineTo(cx, cy + h * 1.15f)
+                left.lineTo(cx, cy + h * 2.05f); left.lineTo(cx - r, cy + h * 1.3f); left.close()
+                fill.color = Color.argb(255, 180, 118, 166)
+                c.drawPath(left, fill)
+                val right = Path()
+                right.moveTo(cx + r, cy + h * 0.4f); right.lineTo(cx, cy + h * 1.15f)
+                right.lineTo(cx, cy + h * 2.05f); right.lineTo(cx + r, cy + h * 1.3f); right.close()
+                fill.color = Color.argb(255, 138, 84, 126)
+                c.drawPath(right, fill)
+            }
+            SShape.TRIANGLE -> { // 棱锥
+                val p = Path()
+                p.moveTo(cx, cy - r); p.lineTo(cx + r, cy + r * 0.75f)
+                p.lineTo(cx - r, cy + r * 0.75f); p.close()
+                fill.color = Color.argb(255, 240, 178, 220)
+                c.drawPath(p, fill)
+                val side = Path()
+                side.moveTo(cx, cy - r); side.lineTo(cx + r, cy + r * 0.75f)
+                side.lineTo(cx + r * 0.55f, cy + r * 1.05f); side.lineTo(cx, cy + r * 0.2f); side.close()
+                fill.color = Color.argb(255, 150, 96, 140)
+                c.drawPath(side, fill)
+            }
+        }
+    }
+
     private fun drawPlayer(c: Canvas) {
+        if (field.solid) {
+            drawFormation(c, sx(field.px), sy(field.py), u(field.radius * 1.25))
+            return
+        }
         val r = field.radius
         val p = shapePath(field.px, field.py, r, field.shape, field.heading)
         fill.color = rgb(Palette.PINK.toLong(), 240)
@@ -492,6 +552,11 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         text.textSize = 10f * density
         text.color = rgb(Palette.INK.toLong(), 120)
         c.drawText("嵌入 ${field.fitted}    分数 ${field.score}", pad, pad + 32f * density, text)
+        if (field.solid) {
+            text.textSize = 9.5f * density
+            text.color = rgb(Palette.PINK.toLong(), 210)
+            c.drawText("立体形态 · 嵌入口耗 2 格", pad + 118f * density, pad + 32f * density, text)
+        }
 
         // 三种形状的能量：形状 + 数量
         var ex = pad + 2f * density
@@ -524,28 +589,25 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         fill.color = rgb(Palette.INK.toLong(), if (joyActive) 120 else 45)
         c.drawCircle(joyX, joyY, 15f * density, fill)
 
-        // 右：三种形态 + 冲刺
+        // 右：一个形态按钮（点一下换形，往上推升维）+ 冲刺
+        val bx = w - 62f * density
+        val by = h - 196f * density
         shapeRects = ArrayList()
-        val bx = w - 64f * density
-        val by = h - 268f * density
-        for ((i, s) in SShape.entries.withIndex()) {
-            val cx = bx
-            val cy = by + i * 68f * density
-            val rect = RectF(cx - 28f * density, cy - 28f * density, cx + 28f * density, cy + 28f * density)
-            shapeRects.add(s to rect)
-            val active = field.shape == s
-            fill.color = Color.argb(if (active) 210 else 150, 0, 0, 0)
-            c.drawCircle(cx, cy, 28f * density, fill)
-            line.color = rgb(if (active) Palette.PINK.toLong() else Palette.INK.toLong(), if (active) 240 else 110)
-            line.strokeWidth = (if (active) 2.2f else 1.3f) * density
-            c.drawPath(shapePathScreen(cx, cy - 3f * density, 14f * density, s), line)
-            text.textSize = 8.5f * density
-            text.color = rgb(if (active) Palette.PINK.toLong() else Palette.INK.toLong(), if (active) 230 else 120)
-            text.textAlign = Paint.Align.CENTER
-            c.drawText(s.cn, cx, cy + 21f * density, text)
-            text.textAlign = Paint.Align.LEFT
-        }
-        dashRect = RectF(bx - 30f * density, by + 3 * 68f * density - 18f * density, bx + 30f * density, by + 3 * 68f * density + 26f * density)
+        morphRect = RectF(bx - 34f * density, by - 34f * density, bx + 34f * density, by + 34f * density)
+        fill.color = Color.argb(170, 0, 0, 0)
+        c.drawCircle(bx, by, 34f * density, fill)
+        line.color = rgb(Palette.PINK.toLong(), 225)
+        line.strokeWidth = 2f * density
+        c.drawCircle(bx, by, 34f * density, line)
+        drawFormation(c, bx, by - 2f * density, 19f * density)
+
+        text.textSize = 8.5f * density
+        text.color = rgb(Palette.INK.toLong(), 150)
+        text.textAlign = Paint.Align.CENTER
+        c.drawText(if (field.solid) "立体 · 上推降维" else "点换形 · 上推升维", bx, by + 48f * density, text)
+        text.textAlign = Paint.Align.LEFT
+
+        dashRect = RectF(bx - 30f * density, by + 64f * density, bx + 30f * density, by + 108f * density)
         line.color = rgb(Palette.BLUE.toLong(), 190)
         line.strokeWidth = 1.6f * density
         c.drawRoundRect(dashRect, 12f * density, 12f * density, line)
@@ -646,13 +708,11 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     return true
                 }
-                for ((sh, rect) in shapeRects) {
-                    if (rect.contains(x, y)) {
-                        field.setShape(sh)
-                        sound.shapeSwitch(sh.ordinal)
-                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        return true
-                    }
+                if (morphRect.contains(x, y)) {
+                    morphPointer = id
+                    morphStartY = y
+                    morphSwiped = false
+                    return true
                 }
                 if (x < width * 0.46f && joyPointer < 0) {
                     joyPointer = id
@@ -668,6 +728,30 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                     val i = e.findPointerIndex(joyPointer)
                     if (i >= 0) updateStick(e.getX(i), e.getY(i))
                 }
+                if (morphPointer >= 0) {
+                    val i = e.findPointerIndex(morphPointer)
+                    if (i >= 0) {
+                        val dy = e.getY(i) - morphStartY
+                        if (dy < -48f * density) {
+                            // 上推：升维 / 降维
+                            morphSwiped = true
+                            val was = field.solid
+                            val ok = field.toggleSolid()
+                            if (ok) {
+                                sound.pulse()
+                                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                toast = if (field.solid) "升维 · 立体形态（嵌入口耗 2 格）" else "降维 · 回到平面"
+                                toastUntil = System.currentTimeMillis() + 1400
+                            } else {
+                                toast = "升维要 3 格能量"
+                                toastUntil = System.currentTimeMillis() + 1400
+                                sound.reject()
+                            }
+                            morphPointer = -1
+                            if (was == field.solid) morphSwiped = false
+                        }
+                    }
+                }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_UP -> {
@@ -678,6 +762,17 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                     joyActive = false
                     inputX = 0.0
                     inputY = 0.0
+                }
+                if (id == morphPointer) {
+                    if (!morphSwiped) {
+                        // 点一下：换形
+                        val next = SShape.entries[(field.shape.ordinal + 1) % SShape.entries.size]
+                        field.setShape(next)
+                        sound.shapeSwitch(next.ordinal)
+                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    }
+                    morphPointer = -1
+                    morphSwiped = false
                 }
                 return true
             }
