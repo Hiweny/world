@@ -98,7 +98,7 @@ object PvRender {
 
         // 3. 缺口
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
-            field.socketIn(zx, zy)?.let { drawSocket(g, it) }
+            for (sock in field.socketsFor(zx, zy)) drawSocket(g, sock)
         }
 
         // 4. 玩家

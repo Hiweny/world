@@ -40,6 +40,7 @@ class ShapeField(
     var cutscene: Cutscene? = null
         private set
     val sockets = HashMap<Long, Socket?>()
+    private val socketsByZone = HashMap<Long, List<Socket>>()
 
     /** 玩家碰撞半径（世界单位）。 */
     val radius: Double get() = 9.0
@@ -137,7 +138,7 @@ class ShapeField(
         val zx = Math.floor(x / FieldGeom.ZONE).toInt()
         val zy = Math.floor(y / FieldGeom.ZONE).toInt()
         for (dy in -1..1) for (dx in -1..1) {
-            socketIn(zx + dx, zy + dy)?.let { out.add(it) }
+            out.addAll(socketsFor(zx + dx, zy + dy))
         }
         return out
     }
@@ -146,16 +147,13 @@ class ShapeField(
      * 每个域最多一处缺口，而且一定落在该域的一条族线上，
      * 位置避开色带——否则会和色块叠成一团。
      */
-    fun socketIn(zx: Int, zy: Int): Socket? {
-        val k = key(zx, zy)
-        if (sockets.containsKey(k)) return sockets[k]
-        var h = seed xor (zx * 0x9E3779B97F4A7C15uL.toLong()) xor (zy * 0xC2B2AE3D27D4EB4FuL.toLong())
-        h = h xor (h ushr 30); h *= 0xBF58476D1CE4E5B9uL.toLong(); h = h xor (h ushr 27)
-        // 四分之一的域留白，其余每个域都有一处缺口（否则找不到目标）
-        if ((h ushr 4) % 4 == 0L) { sockets[k] = null; return null }
+    fun socketIn(zx: Int, zy: Int): Socket? = socketsFor(zx, zy).firstOrNull()
 
+    /** 一个域里 2 处缺口，位置都在族线上，且避开域中心死角。 */
+    fun socketsFor(zx: Int, zy: Int): List<Socket> {
+        val k = key(zx, zy) xor 0x5DEECE66DL
+        socketsByZone[k]?.let { return it }
         val geom = FieldGeom.of(zx, zy, seed)
-        val s = SShape.entries[((h ushr 9) % 3).toInt()]
         val angle = when (geom.kind) {
             0 -> 0.0
             1 -> Math.PI / 2
@@ -163,27 +161,39 @@ class ShapeField(
             else -> -Math.PI / 6
         }
         val spacing = when (geom.kind) {
-            0 -> 65.0
-            1 -> 78.0
-            2 -> 65.0
-            else -> 52.0
+            0 -> 46.0
+            1 -> 52.0
+            2 -> 40.0
+            else -> 34.0
         }
         val ux = cos(angle); val uy = sin(angle)
         val nx = -uy; val ny = ux
         val cx = zx * FieldGeom.ZONE + FieldGeom.ZONE / 2
         val cy = zy * FieldGeom.ZONE + FieldGeom.ZONE / 2
 
-        // 沿线走一个位置，法向对齐到最近的族线
-        val t = (((h ushr 16) % 1000).toDouble() / 1000.0 - 0.5) * FieldGeom.ZONE * 0.55
-        val rawN = (((h ushr 28) % 1000).toDouble() / 1000.0 - 0.5) * FieldGeom.ZONE * 0.55
-        val offN = Math.round(rawN / spacing) * spacing
-        val sx = cx + ux * t + nx * offN
-        val sy = cy + uy * t + ny * offN
+        val out = ArrayList<Socket>(2)
+        for (i in 0 until 2) {
+            val h = hashOf(zx, zy, i.toLong())
+            // 四分之一的域只放一处，留出空域
+            if (i == 1 && (h ushr 5) % 4 == 0L) continue
+            val s = SShape.entries[((h ushr 9) % 3).toInt()]
+            val t = (if (i == 0) -0.22 else 0.24) * FieldGeom.ZONE + (((h ushr 13) % 9) - 4) * FieldGeom.MOD
+            val rawN = (((h ushr 23) % 1000).toDouble() / 1000.0 - 0.5) * FieldGeom.ZONE * 0.62
+            val offN = Math.round(rawN / spacing) * spacing
+            val sock = Socket(cx + ux * t + nx * offN, cy + uy * t + ny * offN, s, 15.0, geom.main)
+            sock.angle = angle
+            out.add(sock)
+        }
+        socketsByZone[k] = out
+        return out
+    }
 
-        val sock = Socket(sx, sy, s, 15.0, geom.main)
-        sock.angle = angle
-        sockets[k] = sock
-        return sock
+    private fun hashOf(zx: Int, zy: Int, salt: Long): Long {
+        var h = seed xor (zx * 0x9E3779B97F4A7C15uL.toLong()) xor (zy * 0xC2B2AE3D27D4EB4FuL.toLong()) xor (salt * 0xD6E8FEB86659FD93uL.toLong())
+        h = h xor (h ushr 30); h *= 0xBF58476D1CE4E5B9uL.toLong()
+        h = h xor (h ushr 27); h *= 0x94D049BB133111EBuL.toLong()
+        h = h xor (h ushr 31)
+        return h
     }
 
     private fun key(gx: Int, gy: Int): Long =

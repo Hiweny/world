@@ -217,7 +217,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
 
         // 3. 缺口：落在族线上，一眼能看出“线被切了一个口”
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
-            field.socketIn(zx, zy)?.let { drawSocket(c, it) }
+            for (sock in field.socketsFor(zx, zy)) drawSocket(c, sock)
         }
 
         for (b in field.bursts) {
