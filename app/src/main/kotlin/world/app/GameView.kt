@@ -276,13 +276,13 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             RuleKind.RELAY -> spriteFlick
             RuleKind.ORBIT -> spriteFlick
             RuleKind.GROW -> spriteFlick
-            RuleKind.STILL -> spriteDrag
+            RuleKind.STILL -> spriteHold
         } ?: return
 
         // 贴图别撑满：它只是世界里的一枚符号，不是 UI 卡片
-        val targetW = min(u(note.length * note.scale * 1.5), 26f * density)
+        val targetW = min(u(note.length * note.scale * 2.1), 34f * density)
         val ratio = sprite.height.toFloat() / sprite.width.toFloat()
-        val targetH = min(targetW * ratio, 14f * density)
+        val targetH = min(max(targetW * ratio, 4f * density), 16f * density)
         val left = sx(pos.x) - targetW / 2f
         val top = sy(pos.y) - targetH / 2f
 

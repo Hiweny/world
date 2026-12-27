@@ -29,7 +29,7 @@ object Gen {
         val chunk = Chunk(cx, cy)
         val rng = Hr(hash2(cx, cy, seed))
         val regime = (hash2(cx / 3, cy / 3, seed * 31 + 7) ushr 8).toInt().let { (it % 97 + 97) % 97 }
-        val accent = ACCENTS[regime % ACCENTS.size]
+        val accent = ACCENTS[((cx * 7 + cy * 13) % ACCENTS.size + ACCENTS.size) % ACCENTS.size]
         val style = regime % 5
 
         // 一块只有一个主母题：大形状、留大黑，构图才立得住
@@ -44,7 +44,8 @@ object Gen {
             chunk.originX + (if (center.x - chunk.originX > Chunk.SIZE / 2) rng.range(0.12, 0.3) else rng.range(0.7, 0.88)) * Chunk.SIZE,
             chunk.originY + (if (center.y - chunk.originY > Chunk.SIZE / 2) rng.range(0.12, 0.3) else rng.range(0.7, 0.88)) * Chunk.SIZE
         )
-        motif(chunk, (style + 2) % 5, smallCenter, rng.range(0.5, 0.7), ACCENTS[(style + 1) % ACCENTS.size], rng)
+        val accent2 = ACCENTS[(((cx * 7 + cy * 13) + 3) % ACCENTS.size + ACCENTS.size) % ACCENTS.size]
+        motif(chunk, (style + 2) % 5, smallCenter, rng.range(0.5, 0.7), accent2, rng)
 
         // 张出去的骨架线：把这一块和邻块连起来，世界因此是一条连续的线界
         val outCount = 2 + rng.nextInt(2)

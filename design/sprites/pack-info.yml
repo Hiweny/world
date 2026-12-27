@@ -1,0 +1,11 @@
+name: "线"
+author: 崩坏破碎之境
+description: 录制谱面预览时不需要作者本人同意；在简介内@作者即可（不@也没关系）手元随意
+hitFx: [10, 6]
+holdAtlas: [1, 51]
+holdAtlasMH: [1, 51]
+hideParticles: true
+hitFxRotate: true
+hitFxScale: 0.9
+holdCompact: true
+holdKeepHead: true
