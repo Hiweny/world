@@ -263,7 +263,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
 
         // 线灵
         for (sp in field.spiritsNear(camX, camY, VIEW_W * 1.4)) {
-            val rr = u(4.2)
+            val rr = u(6.2)
             when (sp.kind) {
                 0 -> { // 顺流：实心 + 单环
                     fill.color = rgb(sp.color, 170)
@@ -418,35 +418,47 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 c.drawCircle(cx, cy, r, fill)
                 fill.shader = null
             }
-            SShape.SQUARE -> { // 立方
-                val h = r * 0.55f
-                val p = Path()
-                p.moveTo(cx - r, cy + h * 0.4f); p.lineTo(cx, cy - h * 0.35f)
-                p.lineTo(cx + r, cy + h * 0.4f); p.lineTo(cx, cy + h * 1.15f); p.close()
-                fill.color = Color.argb(255, 240, 178, 220)
-                c.drawPath(p, fill)
+            SShape.SQUARE -> { // 立方：顶面菱形 + 左右两个立面，高度等于宽度才不扁
+                val w = r                    // 半宽
+                val d = r * 0.52f            // 顶面半深
+                val h = r * 1.55f            // 立面高
+                val top = Path()
+                top.moveTo(cx, cy - d - h * 0.5f)
+                top.lineTo(cx + w, cy - h * 0.5f)
+                top.lineTo(cx, cy + d - h * 0.5f)
+                top.lineTo(cx - w, cy - h * 0.5f)
+                top.close()
+                fill.color = Color.argb(255, 246, 197, 231)
+                c.drawPath(top, fill)
                 val left = Path()
-                left.moveTo(cx - r, cy + h * 0.4f); left.lineTo(cx, cy + h * 1.15f)
-                left.lineTo(cx, cy + h * 2.05f); left.lineTo(cx - r, cy + h * 1.3f); left.close()
-                fill.color = Color.argb(255, 180, 118, 166)
+                left.moveTo(cx - w, cy - h * 0.5f); left.lineTo(cx, cy + d - h * 0.5f)
+                left.lineTo(cx, cy + d + h * 0.5f); left.lineTo(cx - w, cy + h * 0.5f); left.close()
+                fill.color = Color.argb(255, 186, 124, 174)
                 c.drawPath(left, fill)
                 val right = Path()
-                right.moveTo(cx + r, cy + h * 0.4f); right.lineTo(cx, cy + h * 1.15f)
-                right.lineTo(cx, cy + h * 2.05f); right.lineTo(cx + r, cy + h * 1.3f); right.close()
-                fill.color = Color.argb(255, 138, 84, 126)
+                right.moveTo(cx + w, cy - h * 0.5f); right.lineTo(cx, cy + d - h * 0.5f)
+                right.lineTo(cx, cy + d + h * 0.5f); right.lineTo(cx + w, cy + h * 0.5f); right.close()
+                fill.color = Color.argb(255, 142, 88, 132)
                 c.drawPath(right, fill)
             }
-            SShape.TRIANGLE -> { // 棱锥
-                val p = Path()
-                p.moveTo(cx, cy - r); p.lineTo(cx + r, cy + r * 0.75f)
-                p.lineTo(cx - r, cy + r * 0.75f); p.close()
-                fill.color = Color.argb(255, 240, 178, 220)
-                c.drawPath(p, fill)
-                val side = Path()
-                side.moveTo(cx, cy - r); side.lineTo(cx + r, cy + r * 0.75f)
-                side.lineTo(cx + r * 0.55f, cy + r * 1.05f); side.lineTo(cx, cy + r * 0.2f); side.close()
-                fill.color = Color.argb(255, 150, 96, 140)
-                c.drawPath(side, fill)
+            SShape.TRIANGLE -> { // 棱锥：正面三角 + 背面暗面，底面是菱形
+                val w = r
+                val h = r * 1.7f
+                val d = r * 0.45f
+                val front = Path()
+                front.moveTo(cx, cy - h * 0.6f)
+                front.lineTo(cx + w, cy + h * 0.42f)
+                front.lineTo(cx, cy + h * 0.42f + d)
+                front.close()
+                fill.color = Color.argb(255, 244, 190, 227)
+                c.drawPath(front, fill)
+                val back = Path()
+                back.moveTo(cx, cy - h * 0.6f)
+                back.lineTo(cx - w, cy + h * 0.42f)
+                back.lineTo(cx, cy + h * 0.42f + d)
+                back.close()
+                fill.color = Color.argb(255, 150, 96, 142)
+                c.drawPath(back, fill)
             }
         }
     }
@@ -604,7 +616,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         text.textSize = 8.5f * density
         text.color = rgb(Palette.INK.toLong(), 150)
         text.textAlign = Paint.Align.CENTER
-        c.drawText(if (field.solid) "立体 · 上推降维" else "点换形 · 上推升维", bx, by + 48f * density, text)
+        c.drawText(if (field.solid) "上推升维 · 下推降维" else "点换形 · 上推升维", bx, by + 48f * density, text)
         text.textAlign = Paint.Align.LEFT
 
         dashRect = RectF(bx - 30f * density, by + 64f * density, bx + 30f * density, by + 108f * density)
@@ -732,23 +744,30 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                     val i = e.findPointerIndex(morphPointer)
                     if (i >= 0) {
                         val dy = e.getY(i) - morphStartY
-                        if (dy < -48f * density) {
-                            // 上推：升维 / 降维
+                        if (dy < -54f * density) {
+                            // 上推：升维
                             morphSwiped = true
-                            val was = field.solid
-                            val ok = field.toggleSolid()
-                            if (ok) {
+                            if (field.upgrade()) {
                                 sound.pulse()
                                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                toast = if (field.solid) "升维 · 立体形态（嵌入口耗 2 格）" else "降维 · 回到平面"
+                                toast = "升维 · 立体形态"
                                 toastUntil = System.currentTimeMillis() + 1400
                             } else {
-                                toast = "升维要 3 格能量"
+                                toast = if (field.solid) "已经是立体形态" else "升维要 3 格能量"
                                 toastUntil = System.currentTimeMillis() + 1400
                                 sound.reject()
                             }
                             morphPointer = -1
-                            if (was == field.solid) morphSwiped = false
+                        } else if (dy > 54f * density) {
+                            // 下推：降维
+                            morphSwiped = true
+                            if (field.downgrade()) {
+                                sound.shapeSwitch(field.shape.ordinal)
+                                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                toast = "降维 · 回到平面"
+                                toastUntil = System.currentTimeMillis() + 1200
+                            }
+                            morphPointer = -1
                         }
                     }
                 }
@@ -813,7 +832,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     }
 
     companion object {
-        private const val VIEW_W = 330.0
+        private const val VIEW_W = 265.0
         private const val ISO = 0.78
         private const val CELL = 44.0
         private const val LIFT = 13.0

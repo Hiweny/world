@@ -56,7 +56,7 @@ class ShapeField(
     private val socketsByZone = HashMap<Long, List<Socket>>()
 
     /** 玩家碰撞半径（世界单位）。 */
-    val radius: Double get() = 9.0
+    val radius: Double get() = 12.0
 
     fun restore(x: Double, y: Double, s: SShape, score: Int, fitted: Int) {
         px = x; py = y; shape = s
@@ -105,26 +105,39 @@ class ShapeField(
     }
 
     /** 升维要攒够能量；降维随时可以。 */
-    fun toggleSolid(): Boolean {
-        if (!solid) {
-            if (energy.sum() < 3) return false
-            solid = true
-        } else {
-            solid = false
-        }
+    fun upgrade(): Boolean {
+        if (solid) return false
+        if (energy.sum() < 3) return false
+        solid = true
         morph = 0.0
         return true
     }
 
-    /** 这次嵌入要花几格能量。 */
-    fun fitCost(): Int = if (solid) 2 else 1
+    fun downgrade(): Boolean {
+        if (!solid) return false
+        solid = false
+        morph = 0.0
+        return true
+    }
+
+    /** 这次嵌入要花几格能量：立方（方升维）只要 1 格。 */
+    fun fitCost(): Int = when {
+        !solid -> 1
+        shape == SShape.SQUARE -> 1
+        else -> 2
+    }
+
+    /** 球（圆升维）滚得更快，吸得更宽。 */
+    private fun speedCap(): Double = if (solid && shape == SShape.CIRCLE) 196.0 else 168.0
+    private fun absorbReach(): Double = if (solid && shape == SShape.CIRCLE) radius + 18.0 else radius + 8.0
 
     fun dash() {
         val sp = hypot(vx, vy)
         val dx = if (sp > 1.0) vx / sp else cos(heading)
         val dy = if (sp > 1.0) vy / sp else sin(heading)
-        vx += dx * 260.0
-        vy += dy * 260.0
+        val push = if (solid && shape == SShape.TRIANGLE) 400.0 else 260.0
+        vx += dx * push
+        vy += dy * push
     }
 
     fun update(dt: Double, ix: Double, iy: Double, realDt: Double = dt) {
@@ -138,7 +151,7 @@ class ShapeField(
         val damp = Math.exp(-6.2 * step)
         vx *= damp; vy *= damp
         val sp = hypot(vx, vy)
-        val cap = 168.0
+        val cap = speedCap()
         if (sp > cap) { vx = vx / sp * cap; vy = vy / sp * cap }
         px += vx * step
         py += vy * step
@@ -186,7 +199,7 @@ class ShapeField(
 
         // 碰到线灵就吸收
         for (sp in spiritsNear(px, py, 260.0)) {
-            if (hypot(px - sp.x, py - sp.y) < radius + 8.0) absorb(sp)
+            if (hypot(px - sp.x, py - sp.y) < absorbReach()) absorb(sp)
         }
 
         cutscene?.let {
@@ -233,7 +246,7 @@ class ShapeField(
             val x = seg.x0 + (seg.x1 - seg.x0) * t
             val y = seg.y0 + (seg.y1 - seg.y0) * t
             val s = SShape.entries[((h ushr 25) % 3).toInt()]
-            val sock = Socket(x, y, s, 16.0, geom.main)
+            val sock = Socket(x, y, s, 21.0, geom.main)
             out.add(sock)
         }
         socketsByZone[k] = out

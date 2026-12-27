@@ -81,6 +81,9 @@ jobs:
             adb shell input swipe 2230 541 2230 320 300
             sleep 1
             adb exec-out screencap -p > shot-form-2.png
+            adb shell input swipe 2230 541 2230 760 300
+            sleep 1
+            adb exec-out screencap -p > shot-form-3.png
             adb shell input tap 2300 1000 || true
             sleep 1
             adb shell dumpsys activity activities | grep -i "world" | head -20
