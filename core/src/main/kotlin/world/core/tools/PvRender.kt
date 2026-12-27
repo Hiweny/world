@@ -86,14 +86,43 @@ object PvRender {
         val zy0 = Math.floor(top / FieldGeom.ZONE).toInt()
         val zy1 = Math.floor(bottom / FieldGeom.ZONE).toInt()
 
-        // 2. 每域：结构线 → 主族线 → 强调线 → 色带
+        // 2. 每域：底色 → 三族线（全局共线）→ 色带
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
             val z = FieldGeom.of(zx, zy, field.seed)
+            // 母题：实心块 + 闭合线
+            for (f in z.fills) {
+                val poly = Path2D.Float()
+                poly.moveTo(sx(f[0]), sy(f[1]))
+                var i = 2
+                while (i < f.size) { poly.lineTo(sx(f[i]), sy(f[i + 1])); i += 2 }
+                poly.closePath()
+                g.color = rgb(z.fill, 30)
+                g.fill(poly)
+            }
+            for (l in z.loops) {
+                val poly = Path2D.Float()
+                poly.moveTo(sx(l[0]), sy(l[1]))
+                var i = 2
+                while (i < l.size) { poly.lineTo(sx(l[i]), sy(l[i + 1])); i += 2 }
+                poly.closePath()
+                g.color = rgb(z.main, 120)
+                g.stroke = BasicStroke(1.4f)
+                g.draw(poly)
+                // 下移一层作为“厚度”，闭合图形因此有立体感
+                val shadow = java.awt.geom.AffineTransform.getTranslateInstance(0.0, vv(7.0).toDouble())
+                g.color = rgb(z.main, 38)
+                g.draw(shadow.createTransformedShape(poly))
+            }
             drawSlabs(g, z)
-            drawSeams(g, z)
-            drawFamily(g, z)
-            drawSub(g, z)
-            drawAccents(g, z)
+            for (i in z.lines.indices) {
+                val wgt = z.weights[i]
+                val alpha = when (wgt) { 0 -> 112; 1 -> 46; else -> 22 }
+                val stroke = when (wgt) { 0 -> 1.5f; 1 -> 1.15f; else -> 0.9f }
+                g.color = rgb(z.main, alpha)
+                g.stroke = BasicStroke(stroke)
+                val seg = z.lines[i]
+                g.drawLine(sx(seg.x0).toInt(), sy(seg.y0).toInt(), sx(seg.x1).toInt(), sy(seg.y1).toInt())
+            }
         }
 
         // 3. 缺口
@@ -136,30 +165,6 @@ object PvRender {
             g.stroke = BasicStroke(1f)
             g.draw(p)
         }
-    }
-
-    private fun drawSeams(g: Graphics2D, z: ZoneGeom) {
-        g.color = rgb(z.main, 46)
-        g.stroke = BasicStroke(1f)
-        for (s in z.seams) g.drawLine(sx(s.x0).toInt(), sy(s.y0).toInt(), sx(s.x1).toInt(), sy(s.y1).toInt())
-    }
-
-    private fun drawFamily(g: Graphics2D, z: ZoneGeom) {
-        g.color = rgb(z.main, 92)
-        g.stroke = BasicStroke(1.3f)
-        for (s in z.lines) g.drawLine(sx(s.x0).toInt(), sy(s.y0).toInt(), sx(s.x1).toInt(), sy(s.y1).toInt())
-    }
-
-    private fun drawSub(g: Graphics2D, z: ZoneGeom) {
-        g.color = rgb(z.main, 48)
-        g.stroke = BasicStroke(1f)
-        for (s in z.sub) g.drawLine(sx(s.x0).toInt(), sy(s.y0).toInt(), sx(s.x1).toInt(), sy(s.y1).toInt())
-    }
-
-    private fun drawAccents(g: Graphics2D, z: ZoneGeom) {
-        g.color = rgb(z.main, 130)
-        g.stroke = BasicStroke(1.9f)
-        for (s in z.accents) g.drawLine(sx(s.x0).toInt(), sy(s.y0).toInt(), sx(s.x1).toInt(), sy(s.y1).toInt())
     }
 
     private fun drawSocket(g: Graphics2D, s: world.core.shape.Socket) {

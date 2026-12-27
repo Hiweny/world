@@ -154,18 +154,8 @@ class ShapeField(
         val k = key(zx, zy) xor 0x5DEECE66DL
         socketsByZone[k]?.let { return it }
         val geom = FieldGeom.of(zx, zy, seed)
-        val angle = when (geom.kind) {
-            0 -> 0.0
-            1 -> Math.PI / 2
-            2 -> Math.PI / 6
-            else -> -Math.PI / 6
-        }
-        val spacing = when (geom.kind) {
-            0 -> 46.0
-            1 -> 52.0
-            2 -> 40.0
-            else -> 34.0
-        }
+        val angle = FieldGeom.DIRS[geom.kind % FieldGeom.DIRS.size]
+        val spacing = FieldGeom.SPACING
         val ux = cos(angle); val uy = sin(angle)
         val nx = -uy; val ny = ux
         val cx = zx * FieldGeom.ZONE + FieldGeom.ZONE / 2

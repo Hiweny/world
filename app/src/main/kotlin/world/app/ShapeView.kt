@@ -205,14 +205,44 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             ay += FieldGeom.ZONE
         }
 
-        // 2. 每域：色带 → 结构线 → 主族线 → 次族线 → 强调线
+        // 2. 每域：底色 → 色带 → 三族线（全局共线，跨域接得上）
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
             val z = geom(zx, zy)
+            val zx0w = zx * FieldGeom.ZONE
+            val zy0w = zy * FieldGeom.ZONE
+            // 母题：实心块 + 闭合线（用 Path 一次性画，闭合图形不会出现断头）
+            for (f in z.fills) {
+                val poly = Path()
+                poly.moveTo(sx(f[0]), sy(f[1]))
+                var i = 2
+                while (i < f.size) { poly.lineTo(sx(f[i]), sy(f[i + 1])); i += 2 }
+                poly.close()
+                fill.color = rgb(z.fill, 30)
+                c.drawPath(poly, fill)
+            }
+            for (l in z.loops) {
+                val poly = Path()
+                poly.moveTo(sx(l[0]), sy(l[1]))
+                var i = 2
+                while (i < l.size) { poly.lineTo(sx(l[i]), sy(l[i + 1])); i += 2 }
+                poly.close()
+                line.color = rgb(z.main, 120)
+                line.strokeWidth = 1.4f * density
+                c.drawPath(poly, line)
+                c.save()
+                c.translate(0f, vv(7.0))
+                line.color = rgb(z.main, 38)
+                c.drawPath(poly, line)
+                c.restore()
+            }
             drawSlabs(c, z)
-            drawSegs(c, z.seams, z.main, 34, 1.0f)
-            drawSegs(c, z.lines, z.main, (88 + breath(zx, zy) * 10).toInt(), 1.3f)
-            drawSegs(c, z.sub, z.main, 48, 1.0f)
-            drawSegs(c, z.accents, z.main, 130, 1.9f)
+            for (i in z.lines.indices) {
+                val wgt = z.weights[i]
+                line.color = rgb(z.main, when (wgt) { 0 -> (106 + breath(zx, zy) * 8).toInt(); 1 -> 46; else -> 22 })
+                line.strokeWidth = when (wgt) { 0 -> 1.5f; 1 -> 1.15f; else -> 0.9f } * density
+                val seg = z.lines[i]
+                c.drawLine(sx(seg.x0), sy(seg.y0), sx(seg.x1), sy(seg.y1), line)
+            }
         }
 
         // 3. 缺口：落在族线上，一眼能看出“线被切了一个口”
