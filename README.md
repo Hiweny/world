@@ -56,9 +56,9 @@
 
 ## 素材与调研
 
-- **贴图**：Phira 官方资源包 `assets/respack/{click,hold,drag,flick,hit_fx}.png`
-  （作者：星鹿ELEC、不会读谱的FW小赵呀），直接作为世界里的活物符号；
-  资源包规范见 `design/sprites/phira-info.yml`。
+- **贴图**：资源包来自技能仓库记录的入口 **PrprBako**（`docs/05-resources/02-asset-sources.md`），
+  实际选用「线」资源包（作者：崩坏破碎之境）：`click / drag / flick / hold / hit_fx`，
+  已裁切去底板，只保留纯线条符号。原始 `info.yml` 存于 `design/sprites/pack-info.yml`。
 - **配色**：Catppuccin Mocha（`#cdd6f4` `#89b4fa` `#a6e3a1` `#f9e2af` `#cba6f7`…）
   与 Nord frost（`#88c0d0` `#5e81ac`），背景保持纯黑。
 - **形状画法**：填充 + 同色描边双层（参考 paper.js / p5.js 的路径绘制）。
