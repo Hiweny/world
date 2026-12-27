@@ -238,8 +238,8 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             drawSlabs(c, z)
             for (i in z.lines.indices) {
                 val wgt = z.weights[i]
-                line.color = rgb(z.main, when (wgt) { 0 -> (106 + breath(zx, zy) * 8).toInt(); 1 -> 46; else -> 22 })
-                line.strokeWidth = when (wgt) { 0 -> 1.5f; 1 -> 1.15f; else -> 0.9f } * density
+                line.color = rgb(z.main, 92)
+                line.strokeWidth = 1.25f * density
                 val seg = z.lines[i]
                 c.drawLine(sx(seg.x0), sy(seg.y0), sx(seg.x1), sy(seg.y1), line)
             }
