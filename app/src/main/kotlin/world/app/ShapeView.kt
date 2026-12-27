@@ -205,19 +205,19 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             ay += FieldGeom.ZONE
         }
 
-        // 2. 每域：底色 → 色带 → 三族线（全局共线，跨域接得上）
+        // 2. 构筑：实心母题 → 闭合线 → 色板 → 长直线
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
             val z = geom(zx, zy)
-            val zx0w = zx * FieldGeom.ZONE
-            val zy0w = zy * FieldGeom.ZONE
-            // 母题：实心块 + 闭合线（用 Path 一次性画，闭合图形不会出现断头）
+            line.color = rgb(z.main, 140)
+            line.strokeWidth = 1.2f * density
+            for (seg in z.lines) c.drawLine(sx(seg.x0), sy(seg.y0), sx(seg.x1), sy(seg.y1), line)
             for (f in z.fills) {
                 val poly = Path()
                 poly.moveTo(sx(f[0]), sy(f[1]))
                 var i = 2
                 while (i < f.size) { poly.lineTo(sx(f[i]), sy(f[i + 1])); i += 2 }
                 poly.close()
-                fill.color = rgb(z.fill, 30)
+                fill.color = rgb(z.fill, 34)
                 c.drawPath(poly, fill)
             }
             for (l in z.loops) {
@@ -226,23 +226,16 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 var i = 2
                 while (i < l.size) { poly.lineTo(sx(l[i]), sy(l[i + 1])); i += 2 }
                 poly.close()
-                line.color = rgb(z.main, 120)
-                line.strokeWidth = 1.4f * density
+                line.color = rgb(z.main, 150)
+                line.strokeWidth = 1.6f * density
                 c.drawPath(poly, line)
                 c.save()
                 c.translate(0f, vv(7.0))
-                line.color = rgb(z.main, 38)
+                line.color = rgb(z.main, 40)
                 c.drawPath(poly, line)
                 c.restore()
             }
             drawSlabs(c, z)
-            for (i in z.lines.indices) {
-                val wgt = z.weights[i]
-                line.color = rgb(z.main, 88)
-                line.strokeWidth = 1.05f * density
-                val seg = z.lines[i]
-                c.drawLine(sx(seg.x0), sy(seg.y0), sx(seg.x1), sy(seg.y1), line)
-            }
         }
 
         // 3. 缺口：落在族线上，一眼能看出“线被切了一个口”

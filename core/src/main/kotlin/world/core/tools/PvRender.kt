@@ -86,17 +86,19 @@ object PvRender {
         val zy0 = Math.floor(top / FieldGeom.ZONE).toInt()
         val zy1 = Math.floor(bottom / FieldGeom.ZONE).toInt()
 
-        // 2. 每域：底色 → 三族线（全局共线）→ 色带
+        // 2. 构筑：闭合母题 → 色板 → 长直线
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
             val z = FieldGeom.of(zx, zy, field.seed)
-            // 母题：实心块 + 闭合线
+            g.color = rgb(z.main, 140)
+            g.stroke = BasicStroke(1.2f)
+            for (seg in z.lines) g.drawLine(sx(seg.x0).toInt(), sy(seg.y0).toInt(), sx(seg.x1).toInt(), sy(seg.y1).toInt())
             for (f in z.fills) {
                 val poly = Path2D.Float()
                 poly.moveTo(sx(f[0]), sy(f[1]))
                 var i = 2
                 while (i < f.size) { poly.lineTo(sx(f[i]), sy(f[i + 1])); i += 2 }
                 poly.closePath()
-                g.color = rgb(z.fill, 30)
+                g.color = rgb(z.fill, 34)
                 g.fill(poly)
             }
             for (l in z.loops) {
@@ -105,24 +107,13 @@ object PvRender {
                 var i = 2
                 while (i < l.size) { poly.lineTo(sx(l[i]), sy(l[i + 1])); i += 2 }
                 poly.closePath()
-                g.color = rgb(z.main, 120)
-                g.stroke = BasicStroke(1.4f)
+                g.color = rgb(z.main, 150)
+                g.stroke = BasicStroke(1.6f)
                 g.draw(poly)
-                // 下移一层作为“厚度”，闭合图形因此有立体感
-                val shadow = java.awt.geom.AffineTransform.getTranslateInstance(0.0, vv(7.0).toDouble())
-                g.color = rgb(z.main, 38)
-                g.draw(shadow.createTransformedShape(poly))
+                g.color = rgb(z.main, 40)
+                g.draw(java.awt.geom.AffineTransform.getTranslateInstance(0.0, vv(7.0).toDouble()).createTransformedShape(poly))
             }
             drawSlabs(g, z)
-            for (i in z.lines.indices) {
-                val wgt = z.weights[i]
-                val alpha = 88
-                val stroke = 1.05f
-                g.color = rgb(z.main, alpha)
-                g.stroke = BasicStroke(stroke)
-                val seg = z.lines[i]
-                g.drawLine(sx(seg.x0).toInt(), sy(seg.y0).toInt(), sx(seg.x1).toInt(), sy(seg.y1).toInt())
-            }
         }
 
         // 3. 缺口

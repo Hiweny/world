@@ -2,10 +2,7 @@ package world.core.shape
 
 import world.core.Palette
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 
 /** 一条在世界坐标里的直线段。 */
@@ -15,34 +12,28 @@ class Seg(val x0: Double, val y0: Double, val x1: Double, val y1: Double)
 class Slab(val x: Double, val y: Double, val w: Double, val h: Double, val angle: Double, val color: Long)
 
 /**
- * 世界的线是**全局**的：三种方向（0° / 60° / 120°）的直线贯穿整个平面，
- * 每个域只是决定这三族线在这里的「轻重」和「颜色」。
+ * 世界不是一整张网格，而是一个个「构筑」。
  *
- * 这样线在任何域边界上都不会错位，也不会断在半空——
- * 它只是从一种颜色过渡到另一种颜色、从重变轻。
+ * 每一格（900×900）里只有一组东西：两三条很长的斜线、一个闭合图形、一块带厚度的色板。
+ * 其余全是黑的。线可以伸出格子，落在空地或别人的空地里，
+ * 但它们彼此不成网格——没有哪两条是平行等距排开的。
  */
 class ZoneGeom(
     val kind: Int,
-    /** 本域的母题：闭合折线（x,y 交替），不闭合的线一律不许出现。 */
+    /** 闭合折线（x,y 交替）。 */
     val loops: List<DoubleArray>,
-    /** 母题里的实心块，同样是闭合的。 */
+    /** 闭合实心块。 */
     val fills: List<DoubleArray>,
-    /** 三族线在本域中的线段（与世界线严格共线，跨域接得上）。 */
+    /** 长直线，不闭合，端点是刻意的。 */
     val lines: List<Seg>,
-    /** 与 lines 一一对应的权重：0 = 主族，1 = 次族，2 = 弱族。 */
-    val weights: IntArray,
     val slabs: List<Slab>,
     val main: Long,
     val fill: Long
 )
 
 object FieldGeom {
-    const val ZONE = 520.0
-    const val MOD = 26.0
-    const val SPACING = 168.0
-
-    /** 三个全局方向：三角格，任意两条夹角 60°，画面里到处都是三角与平行四边形。 */
-    val DIRS = doubleArrayOf(0.0, PI / 3.0, 2.0 * PI / 3.0)
+    const val ZONE = 720.0
+    const val MOD = 30.0
 
     private val PALETTE = longArrayOf(
         Palette.BLUE.toLong(), Palette.TEAL.toLong(), Palette.MAUVE.toLong(),
@@ -57,35 +48,10 @@ object FieldGeom {
         return h
     }
 
-    private fun clipLine(x0: Double, y0: Double, x1: Double, y1: Double, angle: Double, offset: Double): Seg? {
-        val dx = cos(angle)
-        val dy = sin(angle)
-        val nx = -dy
-        val ny = dx
-        val bx = nx * offset
-        val by = ny * offset
-        var tMin = -1e9
-        var tMax = 1e9
-        fun slab(p: Double, d: Double, lo: Double, hi: Double): Boolean {
-            if (abs(d) < 1e-9) return p >= lo && p <= hi
-            var t1 = (lo - p) / d
-            var t2 = (hi - p) / d
-            if (t1 > t2) { val tt = t1; t1 = t2; t2 = tt }
-            tMin = max(tMin, t1)
-            tMax = min(tMax, t2)
-            return tMin <= tMax
-        }
-        if (!slab(bx, dx, x0, x1)) return null
-        if (!slab(by, dy, y0, y1)) return null
-        if (tMax - tMin < 1.0) return null
-        return Seg(bx + dx * tMin, by + dy * tMin, bx + dx * tMax, by + dy * tMax)
-    }
-
-    private fun approxCircle(cx: Double, cy: Double, r: Double): DoubleArray {
-        val n = 48
+    private fun poly(cx: Double, cy: Double, n: Int, r: Double, rot: Double): DoubleArray {
         val a = DoubleArray(n * 2)
         for (k in 0 until n) {
-            val t = k * 2.0 * PI / n
+            val t = rot + k * 2.0 * PI / n - PI / 2
             a[k * 2] = cx + cos(t) * r
             a[k * 2 + 1] = cy + sin(t) * r
         }
@@ -93,98 +59,63 @@ object FieldGeom {
     }
 
     fun of(zx: Int, zy: Int, seed: Long): ZoneGeom {
-        val x0 = zx * ZONE
-        val y0 = zy * ZONE
-        val x1 = x0 + ZONE
-        val y1 = y0 + ZONE
+        val h = hash(zx, zy, seed, 11L)
+        val hc = hash(zx, zy, seed, 23L)
+        val main = PALETTE[((hc ushr 8) % PALETTE.size).toInt()]
+        var fill = PALETTE[((hc ushr 17) % PALETTE.size).toInt()]
+        if (fill == main) fill = PALETTE[((hc ushr 26) % PALETTE.size).toInt()]
 
-        val hk = hash(zx, zy, seed, 11L)
-        val primary = ((hk ushr 12) % 3).toInt()
+        val cx = zx * ZONE + ZONE / 2
+        val cy = zy * ZONE + ZONE / 2
+        // 构筑整体略微偏离格心，避免每格都长得一样居中
+        val ox = (((h ushr 8) % 200).toDouble() / 200.0 - 0.5) * ZONE * 0.30
+        val oy = (((h ushr 16) % 200).toDouble() / 200.0 - 0.5) * ZONE * 0.30
+        val px = cx + ox
+        val py = cy + oy
 
-        val hColor = hash(zx, zy, seed, 23L)
-        val main = PALETTE[((hColor ushr 8) % PALETTE.size).toInt()]
-        var fill = PALETTE[((hColor ushr 17) % PALETTE.size).toInt()]
-        if (fill == main) fill = PALETTE[((hColor ushr 26) % PALETTE.size).toInt()]
-
-        // 三族线：全部取全局网，只是本域里权重大小不同
-        val lines = ArrayList<Seg>(64)
-        val weights = ArrayList<Int>(64)
-        // 关键：偏移必须落在这个域自己的法向范围里，
-        // 而且取值必须是 SPACING 的整数倍（全局对齐），这样跨域共线。
-        for ((i, d) in DIRS.withIndex()) {
-            val w = when {
-                i == primary -> 0
-                (i + 1) % 3 == primary -> 1
-                else -> 2
-            }
-            val nx = -sin(d)
-            val ny = cos(d)
-            var minP = Double.MAX_VALUE
-            var maxP = -Double.MAX_VALUE
-            for (px in doubleArrayOf(x0, x1)) for (py in doubleArrayOf(y0, y1)) {
-                val proj = px * nx + py * ny
-                if (proj < minP) minP = proj
-                if (proj > maxP) maxP = proj
-            }
-            var k = Math.floor(minP / SPACING).toInt()
-            val last = Math.ceil(maxP / SPACING).toInt()
-            while (k <= last) {
-                clipLine(x0, y0, x1, y1, d, k * SPACING)?.let {
-                    lines.add(it); weights.add(w)
-                }
-                k++
-            }
+        // 角度：每格自己挑，互不平行，因此永远不会拼成网格
+        val baseAngle = ((h ushr 24) % 12) * PI / 12.0 + 0.13
+        val kinds = intArrayOf(3, 4, 5, 6, 4, 5)
+        val lineCount = kinds[((h ushr 32) % kinds.size).toInt()]
+        val lines = ArrayList<Seg>(lineCount)
+        for (k in 0 until lineCount) {
+            val hk = hash(zx, zy, seed, 101L + k)
+            val a = baseAngle + (k - lineCount / 2.0) * (PI / 7.0) + ((hk ushr 6) % 100 - 50) * 0.0016
+            // 线要长到一定穿出屏幕，绝不可以在画面里断头
+            val len = ZONE * (2.6 + (hk ushr 12) % 100 / 100.0)
+            // 偏移：让线穿过构筑附近，而不是全部过同一点
+            val off = ((hk ushr 20) % 100 - 50) * ZONE * 0.006
+            val nx = -sin(a)
+            val ny = cos(a)
+            val mx = px + nx * off
+            val my = py + ny * off
+            lines.add(Seg(mx - cos(a) * len / 2, my - sin(a) * len / 2, mx + cos(a) * len / 2, my + sin(a) * len / 2))
         }
 
-        // 母题：每个域一个闭合图形，靠形状而不是靠断线来区分
+        // 闭合图形：一格一个母题，大小按格子的分量
         val loops = ArrayList<DoubleArray>()
         val fills = ArrayList<DoubleArray>()
-        val cx = x0 + ZONE / 2
-        val cy = y0 + ZONE / 2
-        val r = ZONE * 0.34
-        fun poly(n: Int, radius: Double, rot: Double): DoubleArray {
-            val a = DoubleArray(n * 2)
-            for (k in 0 until n) {
-                val t = rot + k * 2.0 * PI / n - PI / 2
-                a[k * 2] = cx + cos(t) * radius
-                a[k * 2 + 1] = cy + sin(t) * radius
-            }
-            return a
-        }
-        when (primary) {
-            0 -> {
-                loops.add(poly(6, r, 0.0))
-                loops.add(poly(6, r * 0.55, PI / 6))
-                fills.add(poly(6, r * 0.30, 0.0))
-            }
-            1 -> {
-                loops.add(poly(3, r, 0.0))
-                loops.add(poly(3, r * 0.6, PI))
-                fills.add(poly(3, r * 0.3, 0.0))
-            }
+        val r = ZONE * (0.09 + (h ushr 40) % 70 / 1000.0)
+        when (((h ushr 44) % 3).toInt()) {
+            0 -> { loops.add(poly(px, py, 6, r, 0.0)); loops.add(poly(px, py, 6, r * 0.52, PI / 6)) ; fills.add(poly(px, py, 6, r * 0.24, 0.0)) }
+            1 -> { loops.add(poly(px, py, 3, r, baseAngle)); loops.add(poly(px, py, 3, r * 0.58, baseAngle + PI)) ; fills.add(poly(px, py, 3, r * 0.22, baseAngle)) }
             else -> {
-                for (k in 0 until 3) loops.add(approxCircle(cx, cy, r * (1.0 - k * 0.28)))
-                fills.add(approxCircle(cx, cy, r * 0.22))
+                loops.add(poly(px, py, 4, r, baseAngle + PI / 4))
+                loops.add(poly(px, py, 4, r * 0.55, baseAngle))
+                fills.add(poly(px, py, 4, r * 0.22, baseAngle + PI / 4))
             }
         }
 
-        // 色带：沿主族方向铺开，有厚度、有中缝
+        // 色板：一块，带厚度，贴着构筑的一侧
         val slabs = ArrayList<Slab>()
-        val bandAngle = DIRS[primary]
-        val bandCount = 1
-        for (b in 0 until bandCount) {
-            val hb = hash(zx, zy, seed, 53L + b)
-            val width = MOD * (2 + (hb ushr 6) % 2)
-            val len = MOD * (3 + (hb ushr 10) % 4)
-            val offN = ((hb ushr 14) % 10 - 5) * MOD * 2.2
-            val along = ((hb ushr 20) % 6 - 3) * MOD * 3.0
-            val cx = x0 + ZONE / 2 + cos(bandAngle) * along - sin(bandAngle) * offN
-            val cy = y0 + ZONE / 2 + sin(bandAngle) * along + cos(bandAngle) * offN
-            val halfDiag = kotlin.math.hypot(width, len) / 2
-            if (cx - halfDiag < x0 || cx + halfDiag > x1 || cy - halfDiag < y0 || cy + halfDiag > y1) continue
-            slabs.add(Slab(cx, cy, len, width, bandAngle, fill))
-        }
+        val hs = hash(zx, zy, seed, 71L)
+        val sa = baseAngle + PI / 2
+        val sx = px + cos(sa) * ZONE * (0.16 + (hs ushr 6) % 80 / 1000.0)
+        val sy = py + sin(sa) * ZONE * (0.16 + (hs ushr 14) % 80 / 1000.0)
+        val w = ZONE * (0.13 + (hs ushr 20) % 90 / 1000.0)
+        val hgt = w * (0.28 + (hs ushr 28) % 40 / 100.0)
+        slabs.add(Slab(sx, sy, w, hgt, baseAngle, fill))
 
-        return ZoneGeom(primary, loops, fills, lines, weights.toIntArray(), slabs, main, fill)
+        return ZoneGeom(((h ushr 48) % 3).toInt(), loops, fills, lines, slabs, main, fill)
     }
 }

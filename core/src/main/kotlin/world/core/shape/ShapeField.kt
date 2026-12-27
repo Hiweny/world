@@ -149,29 +149,22 @@ class ShapeField(
      */
     fun socketIn(zx: Int, zy: Int): Socket? = socketsFor(zx, zy).firstOrNull()
 
-    /** 一个域里 2 处缺口，位置都在族线上，且避开域中心死角。 */
+    /** 每个构筑两处缺口：都落在它的长线上，位置沿线取。 */
     fun socketsFor(zx: Int, zy: Int): List<Socket> {
         val k = key(zx, zy) xor 0x5DEECE66DL
         socketsByZone[k]?.let { return it }
         val geom = FieldGeom.of(zx, zy, seed)
-        val angle = FieldGeom.DIRS[geom.kind % FieldGeom.DIRS.size]
-        val spacing = FieldGeom.SPACING
-        val ux = cos(angle); val uy = sin(angle)
-        val nx = -uy; val ny = ux
-        val cx = zx * FieldGeom.ZONE + FieldGeom.ZONE / 2
-        val cy = zy * FieldGeom.ZONE + FieldGeom.ZONE / 2
-
         val out = ArrayList<Socket>(2)
+        if (geom.lines.isEmpty()) { socketsByZone[k] = out; return out }
         for (i in 0 until 2) {
             val h = hashOf(zx, zy, i.toLong())
-            // 四分之一的域只放一处，留出空域
-            if (i == 1 && (h ushr 5) % 4 == 0L) continue
-            val s = SShape.entries[((h ushr 9) % 3).toInt()]
-            val t = (if (i == 0) -0.22 else 0.24) * FieldGeom.ZONE + (((h ushr 13) % 9) - 4) * FieldGeom.MOD
-            val rawN = (((h ushr 23) % 1000).toDouble() / 1000.0 - 0.5) * FieldGeom.ZONE * 0.62
-            val offN = Math.round(rawN / spacing) * spacing
-            val sock = Socket(cx + ux * t + nx * offN, cy + uy * t + ny * offN, s, 15.0, geom.main)
-            sock.angle = angle
+            if (i == 1 && (h ushr 5) % 3 == 0L) continue
+            val seg = geom.lines[((h ushr 7) % geom.lines.size).toInt()]
+            val t = 0.32 + ((h ushr 15) % 40) / 100.0
+            val x = seg.x0 + (seg.x1 - seg.x0) * t
+            val y = seg.y0 + (seg.y1 - seg.y0) * t
+            val s = SShape.entries[((h ushr 25) % 3).toInt()]
+            val sock = Socket(x, y, s, 16.0, geom.main)
             out.add(sock)
         }
         socketsByZone[k] = out
