@@ -39,7 +39,7 @@ class ZoneGeom(
 object FieldGeom {
     const val ZONE = 520.0
     const val MOD = 26.0
-    const val SPACING = 62.0
+    const val SPACING = 168.0
 
     /** 三个全局方向：三角格，任意两条夹角 60°，画面里到处都是三角与平行四边形。 */
     val DIRS = doubleArrayOf(0.0, PI / 3.0, 2.0 * PI / 3.0)
@@ -109,19 +109,30 @@ object FieldGeom {
         // 三族线：全部取全局网，只是本域里权重大小不同
         val lines = ArrayList<Seg>(64)
         val weights = ArrayList<Int>(64)
-        val reach = ZONE * 0.75
+        // 关键：偏移必须落在这个域自己的法向范围里，
+        // 而且取值必须是 SPACING 的整数倍（全局对齐），这样跨域共线。
         for ((i, d) in DIRS.withIndex()) {
             val w = when {
                 i == primary -> 0
                 (i + 1) % 3 == primary -> 1
                 else -> 2
             }
-            var off = -reach
-            while (off <= reach) {
-                clipLine(x0, y0, x1, y1, d, off)?.let {
+            val nx = -sin(d)
+            val ny = cos(d)
+            var minP = Double.MAX_VALUE
+            var maxP = -Double.MAX_VALUE
+            for (px in doubleArrayOf(x0, x1)) for (py in doubleArrayOf(y0, y1)) {
+                val proj = px * nx + py * ny
+                if (proj < minP) minP = proj
+                if (proj > maxP) maxP = proj
+            }
+            var k = Math.floor(minP / SPACING).toInt()
+            val last = Math.ceil(maxP / SPACING).toInt()
+            while (k <= last) {
+                clipLine(x0, y0, x1, y1, d, k * SPACING)?.let {
                     lines.add(it); weights.add(w)
                 }
-                off += SPACING
+                k++
             }
         }
 
@@ -130,7 +141,7 @@ object FieldGeom {
         val fills = ArrayList<DoubleArray>()
         val cx = x0 + ZONE / 2
         val cy = y0 + ZONE / 2
-        val r = ZONE * 0.26
+        val r = ZONE * 0.34
         fun poly(n: Int, radius: Double, rot: Double): DoubleArray {
             val a = DoubleArray(n * 2)
             for (k in 0 until n) {

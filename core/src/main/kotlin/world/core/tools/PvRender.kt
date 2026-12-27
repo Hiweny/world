@@ -116,8 +116,8 @@ object PvRender {
             drawSlabs(g, z)
             for (i in z.lines.indices) {
                 val wgt = z.weights[i]
-                val alpha = 92
-                val stroke = 1.25f
+                val alpha = 88
+                val stroke = 1.05f
                 g.color = rgb(z.main, alpha)
                 g.stroke = BasicStroke(stroke)
                 val seg = z.lines[i]
