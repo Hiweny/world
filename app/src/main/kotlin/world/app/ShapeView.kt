@@ -296,6 +296,12 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     }
 
     private fun drawSocket(c: Canvas, s: Socket) {
+        // 别压到控件上：右侧技能栏与左下摇杆范围内不画
+        val px = sx(s.x); val py = sy(s.y)
+        val r = u(s.r) * 1.9f
+        if (px + r > width - 104f * density && py + r > height - 330f * density) return
+        val jx = 88f * density; val jy = height - 108f * density
+        if (hypot(px - jx, py - jy) < 74f * density) return
         // 先挖空，让下面的线断在缺口边上——读作“线上的槽”
         val p = shapePath(s.x, s.y, s.r, s.shape, 0.0)
         fill.color = Color.BLACK
