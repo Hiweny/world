@@ -56,7 +56,7 @@ object Gen {
         }
 
         // 远景大弧：每 4x4 块出现一次，给世界尺度感与纵深
-        if (cx % 4 == 0 && cy % 4 == 0) {
+        if (cx % 2 == 0 && cy % 2 == 0) {
             val far = Vec2(chunk.originX + Chunk.SIZE * 0.5, chunk.originY + Chunk.SIZE * 0.5)
             for (r in doubleArrayOf(150.0, 210.0, 275.0)) {
                 var prev = far + Vec2(r, 0.0)
@@ -64,7 +64,7 @@ object Gen {
                 while (k <= 40) {
                     val a = k * 2.0 * PI / 40.0
                     val pt = far + Vec2(cos(a) * r, sin(a) * r)
-                    chunk.segs.add(Seg(prev.x, prev.y, pt.x, pt.y, Palette.DEEP.toLong(), 6, 1f, 1.0))
+                    chunk.segs.add(Seg(prev.x, prev.y, pt.x, pt.y, Palette.FROST.toLong(), 9, 1f, 1.0))
                     prev = pt
                     k++
                 }

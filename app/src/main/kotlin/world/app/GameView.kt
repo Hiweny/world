@@ -198,7 +198,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         val pcy = Math.floor(camY / Chunk.SIZE).toInt()
 
         drawLayer(c, pcx, pcy, parallax = 0.86, alphaScale = 0.5, widthScale = 1f)
-        drawLayer(c, pcx, pcy, parallax = 1.0, alphaScale = 1.55, widthScale = 1.35f)
+        drawLayer(c, pcx, pcy, parallax = 1.0, alphaScale = 2.2, widthScale = 1.7f)
         drawNotes(c, pcx, pcy)
         drawCores(c, pcx, pcy)
         drawWaves(c)
@@ -221,7 +221,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     i += 2
                 }
                 path.close()
-                fillPaint.color = rgb(poly.rgb, (poly.alpha * alphaScale).toInt().coerceAtMost(58))
+                fillPaint.color = rgb(poly.rgb, (poly.alpha * alphaScale).toInt().coerceAtMost(90))
                 c.drawPath(path, fillPaint)
                 if (alphaScale > 1.0) {
                     linePaint.color = rgb(poly.rgb, 150)
@@ -235,7 +235,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                 val bx = (width / 2.0 + (seg.bx + shiftX - camX) * viewScale).toFloat()
                 val by = (height / 2.0 + (seg.by + shiftY - camY) * viewScale).toFloat()
                 if (max(abs(ax - bx), abs(ay - by)) < 0.4f) continue
-                linePaint.color = rgb(seg.rgb, (seg.alpha * alphaScale).toInt().coerceAtMost(235))
+                linePaint.color = rgb(seg.rgb, (seg.alpha * alphaScale).toInt().coerceAtMost(255))
                 linePaint.strokeWidth = max(0.9f, seg.width * widthScale * density * 0.9f)
                 c.drawLine(ax, ay, bx, by, linePaint)
             }
@@ -356,18 +356,18 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
         val x = sx(world.playerX)
         val y = sy(world.playerY)
-        linePaint.color = rgb(Palette.INK.toLong(), 60)
-        linePaint.strokeWidth = 1f * density
-        c.drawArc(RectF(x - u(4.4), y - u(4.4), x + u(4.4), y + u(4.4)), 200f, 140f, false, linePaint)
+        linePaint.color = rgb(Palette.INK.toLong(), 120)
+        linePaint.strokeWidth = 1.6f * density
+        c.drawArc(RectF(x - u(5.2), y - u(5.2), x + u(5.2), y + u(5.2)), 195f, 150f, false, linePaint)
 
         val dir = Vec2.fromAngle(world.playerAngle)
         val perp = Vec2(-dir.y, dir.x)
-        val tip = Vec2(world.playerX, world.playerY) + dir * 4.6
-        val back = Vec2(world.playerX, world.playerY) - dir * 1.6
+        val tip = Vec2(world.playerX, world.playerY) + dir * 5.6
+        val back = Vec2(world.playerX, world.playerY) - dir * 2.0
         path.reset()
         path.moveTo(sx(tip.x), sy(tip.y))
-        path.lineTo(sx(back.x + perp.x * 1.5), sy(back.y + perp.y * 1.5))
-        path.lineTo(sx(back.x - perp.x * 1.5), sy(back.y - perp.y * 1.5))
+        path.lineTo(sx(back.x + perp.x * 1.9), sy(back.y + perp.y * 1.9))
+        path.lineTo(sx(back.x - perp.x * 1.9), sy(back.y - perp.y * 1.9))
         path.close()
         fillPaint.color = rgb(Palette.INK.toLong(), 246)
         c.drawPath(path, fillPaint)
