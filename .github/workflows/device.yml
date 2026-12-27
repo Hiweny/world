@@ -50,9 +50,15 @@ jobs:
             adb shell settings put secure immersive_mode_confirmations confirmed
             adb shell am start -W -n io.github.hiweny.world/world.app.MainActivity
             sleep 14
-            adb shell input tap 1400 470 || true
-            sleep 2
             adb exec-out screencap -p > shot-01.png
+            # 触发一次过场演出，并在演出中段连拍，确认几何运动真的在跑
+            adb shell input tap 120 60
+            sleep 1
+            adb exec-out screencap -p > shot-cut-1.png
+            sleep 1
+            adb exec-out screencap -p > shot-cut-2.png
+            sleep 1
+            adb exec-out screencap -p > shot-cut-3.png
             adb shell input swipe 700 500 1100 400 400
             sleep 5
             adb exec-out screencap -p > shot-02.png
@@ -62,6 +68,8 @@ jobs:
             adb shell input tap 1500 400
             sleep 3
             adb exec-out screencap -p > shot-04.png
+            adb shell input tap 2300 1000 || true
+            sleep 1
             adb shell dumpsys activity activities | grep -i "world" | head -20
             adb logcat -d > logcat.txt || true
             adb shell pidof io.github.hiweny.world || echo "PROCESS_GONE"

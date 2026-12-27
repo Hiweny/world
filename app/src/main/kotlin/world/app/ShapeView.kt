@@ -122,10 +122,15 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         scale = min(w / VIEW_W, h / (VIEW_W * ISO)).toFloat()
     }
 
-    private fun sx(x: Double) = (width / 2.0 + (x - camX) * scale).toFloat()
-    private fun sy(y: Double) = (height / 2.0 + (y - camY) * scale * ISO).toFloat()
-    private fun u(v: Double) = (v * scale).toFloat()
-    private fun vv(v: Double) = (v * scale * ISO).toFloat()
+    private var push = 1.0
+
+    private fun sx(x: Double) = (width / 2.0 + (x - camX) * scale * push).toFloat()
+    private fun sy(y: Double) = (height / 2.0 + (y - camY) * scale * push * ISO).toFloat()
+    private fun u(v: Double) = (v * scale * push).toFloat()
+    private fun vv(v: Double) = (v * scale * push * ISO).toFloat()
+
+    /** 过场演出期间的时间缩放：先几乎定格，再恢复。 */
+    private fun timeScale(): Double = field.cutscene?.timeScale ?: 1.0
 
     private fun rgb(c: Long, a: Int = 255): Int {
         val x = c.toInt()
@@ -141,9 +146,14 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             if (dt > 0.05) dt = 0.05
             time += dt
 
-            field.update(dt, inputX, inputY)
-            camX += (field.px - camX) * min(1.0, dt * 5.0)
-            camY += (field.py - camY) * min(1.0, dt * 5.0)
+            field.update(dt * timeScale(), inputX, inputY)
+            val cs = field.cutscene
+            push = cs?.zoom ?: 1.0
+            val tx = cs?.x ?: field.px
+            val ty = cs?.y ?: field.py
+            val follow = if (cs != null) 8.0 else 5.0
+            camX += (tx - camX) * min(1.0, dt * follow)
+            camY += (ty - camY) * min(1.0, dt * follow)
 
             val canvas = holder.lockCanvas() ?: continue
             try { render(canvas) } finally { holder.unlockCanvasAndPost(canvas) }
@@ -193,6 +203,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         }
 
         drawPlayer(c)
+        field.cutscene?.let { drawCutscene(c, it) }
         drawHud(c, w, h)
     }
 
@@ -208,7 +219,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 var h = field.seed xor ((cx.toLong()) * 0x9E3779B1L) xor ((cy.toLong()) * 0xC2B2AE3DL)
                 h = h xor (h ushr 31); h *= 0xBF58476D1CE4E5B9uL.toLong(); h = h xor (h ushr 29)
                 val filled = if (style.dense) (h and 3L) == 0L else (h and 7L) == 0L
-                if (filled) drawSlab(c, cx, cy, CELL, style.fill, 34)
+                if (filled) drawSlab(c, cx, cy, CELL, style.fill, 26)
                 j++
             }
             i++
@@ -350,8 +361,56 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         )
     }
 
+    /**
+     * 过场：用当前世界的几何实时演一遍。
+     * 形状分裂旋转 → 直线扫出 → 色块/色彩冲开 → 上下黑边收放。
+     */
+    private fun drawCutscene(c: Canvas, cs: world.core.shape.Cutscene) {
+        val p = cs.p
+        val fade = (1.0 - p).coerceIn(0.0, 1.0)
+        val cx = sx(cs.x)
+        val cy = sy(cs.y)
+
+        // 1. 形状分裂、旋转、放大
+        for (k in 0 until 4) {
+            val grow = 1.0 + p * (2.2 + k * 0.85)
+            val r = 11.0 * grow + k * 4.0
+            line.color = rgb(cs.color, (fade * (200 - k * 40)).toInt().coerceIn(0, 255))
+            line.strokeWidth = (2.4f - k * 0.35f) * density
+            c.drawPath(shapePathScreen(cx, cy, u(r), cs.shape, p * Math.PI * (1.0 + k * 0.5)), line)
+        }
+
+        // 2. 直线从缺口扫出去
+        for (k in 0 until 12) {
+            val a = k * Math.PI / 6.0 + p * 0.35
+            val len = u(p * 260.0)
+            line.color = rgb(cs.color, (fade * 90).toInt())
+            line.strokeWidth = 1.1f * density
+            c.drawLine(cx, cy, cx + (cos(a) * len).toFloat(), cy + (sin(a) * len * ISO).toFloat(), line)
+        }
+
+        // 3. 色彩冲开（径向）
+        val radius = (u(p * 420.0)).coerceAtLeast(1f)
+        val shader = RadialGradient(
+            cx, cy, radius,
+            intArrayOf(Color.argb((70 * fade).toInt(), Color.red(rgb(cs.color)), Color.green(rgb(cs.color)), Color.blue(rgb(cs.color))), Color.TRANSPARENT),
+            null, Shader.TileMode.CLAMP
+        )
+        fill.shader = shader
+        c.drawCircle(cx, cy, radius, fill)
+        fill.shader = null
+
+        // 4. 上下黑边
+        val barH = (cs.bars * 46f * density).toFloat()
+        fill.color = Color.BLACK
+        c.drawRect(0f, 0f, width.toFloat(), barH, fill)
+        c.drawRect(0f, height - barH, width.toFloat(), height.toFloat(), fill)
+    }
+
     private fun drawHud(c: Canvas, w: Float, h: Float) {
         val pad = 20f * density
+        fill.color = Color.argb(170, 0, 0, 0)
+        c.drawRoundRect(RectF(pad - 10f * density, pad - 12f * density, pad + 210f * density, pad + 44f * density), 10f * density, 10f * density, fill)
         title.color = rgb(Palette.INK.toLong(), 225)
         title.textSize = 15f * density
         title.letterSpacing = 0.3f
@@ -377,19 +436,22 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         val by = h - 210f * density
         for ((i, s) in SShape.entries.withIndex()) {
             val cx = bx
-            val cy = by + i * 66f * density
-            val rect = RectF(cx - 26f * density, cy - 26f * density, cx + 26f * density, cy + 26f * density)
+            val cy = by + i * 68f * density
+            val rect = RectF(cx - 28f * density, cy - 28f * density, cx + 28f * density, cy + 28f * density)
             shapeRects.add(s to rect)
             val active = field.shape == s
-            line.color = rgb(Palette.INK.toLong(), if (active) 235 else 70)
-            line.strokeWidth = (if (active) 2.4f else 1.2f) * density
-            c.drawPath(shapePathScreen(cx, cy, 15f * density, s), line)
-            if (active) {
-                fill.color = rgb(Palette.PINK.toLong(), 55)
-                c.drawPath(shapePathScreen(cx, cy, 15f * density, s), fill)
-            }
+            fill.color = Color.argb(if (active) 210 else 150, 0, 0, 0)
+            c.drawCircle(cx, cy, 28f * density, fill)
+            line.color = rgb(if (active) Palette.PINK.toLong() else Palette.INK.toLong(), if (active) 240 else 110)
+            line.strokeWidth = (if (active) 2.2f else 1.3f) * density
+            c.drawPath(shapePathScreen(cx, cy - 3f * density, 14f * density, s), line)
+            text.textSize = 8.5f * density
+            text.color = rgb(if (active) Palette.PINK.toLong() else Palette.INK.toLong(), if (active) 230 else 120)
+            text.textAlign = Paint.Align.CENTER
+            c.drawText(s.cn, cx, cy + 21f * density, text)
+            text.textAlign = Paint.Align.LEFT
         }
-        dashRect = RectF(bx - 30f * density, by + 3 * 66f * density - 26f * density, bx + 30f * density, by + 3 * 66f * density + 26f * density)
+        dashRect = RectF(bx - 30f * density, by + 3 * 68f * density - 18f * density, bx + 30f * density, by + 3 * 68f * density + 26f * density)
         line.color = rgb(Palette.BLUE.toLong(), 190)
         line.strokeWidth = 1.6f * density
         c.drawRoundRect(dashRect, 12f * density, 12f * density, line)
@@ -435,7 +497,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     }
 
     /** 屏幕坐标版本，用于 UI 上的形状按钮。 */
-    private fun shapePathScreen(cx: Float, cy: Float, r: Float, shape: SShape): Path {
+    private fun shapePathScreen(cx: Float, cy: Float, r: Float, shape: SShape, rot: Double = 0.0): Path {
         val p = Path()
         when (shape) {
             SShape.CIRCLE -> p.addCircle(cx, cy, r, Path.Direction.CW)
@@ -444,9 +506,12 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 p.lineTo(cx + r, cy + r); p.lineTo(cx - r, cy + r); p.close()
             }
             SShape.TRIANGLE -> {
-                p.moveTo(cx, cy - r * 1.15f)
-                p.lineTo(cx + r, cy + r * 0.75f)
-                p.lineTo(cx - r, cy + r * 0.75f)
+                for (k in 0..2) {
+                    val a = rot + k * 2.0 * PI / 3.0 - PI / 2
+                    val px = (cx + cos(a) * r * 1.15).toFloat()
+                    val py = (cy + sin(a) * r * 1.15).toFloat()
+                    if (k == 0) p.moveTo(px, py) else p.lineTo(px, py)
+                }
                 p.close()
             }
         }
@@ -473,6 +538,12 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                         toastUntil = System.currentTimeMillis() + 900
                         return true
                     }
+                }
+                if (x < 250f * density && y < 70f * density) {
+                    field.triggerCutscene()
+                    toast = "过场 · 几何运动"
+                    toastUntil = System.currentTimeMillis() + 900
+                    return true
                 }
                 if (x < width * 0.5f) {
                     joyActive = true

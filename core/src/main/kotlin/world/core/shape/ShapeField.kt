@@ -33,6 +33,8 @@ class ShapeField(
         private set
 
     val bursts = ArrayList<Burst>()
+    var cutscene: Cutscene? = null
+        private set
     val sockets = HashMap<Long, Socket>()
 
     /** 玩家碰撞半径（世界单位）。 */
@@ -42,6 +44,12 @@ class ShapeField(
         px = x; py = y; shape = s
         this.score = score
         this.fitted = fitted
+    }
+
+    /** 在玩家所在位置手动触发一次过场（调试/试看）。 */
+    fun triggerCutscene() {
+        val z = Zones.at(px, py, seed)
+        cutscene = Cutscene(px, py, shape, z.main, z.kind)
     }
 
     fun setShape(s: SShape) {
@@ -85,6 +93,10 @@ class ShapeField(
                     fitted++
                     score += 100
                     bursts.add(Burst(s.x, s.y, s.color, s.shape))
+                    cutscene = Cutscene(
+                        s.x, s.y, s.shape, s.color,
+                        Zones.at(s.x, s.y, seed).kind
+                    )
                 } else {
                     // 形状不对：被顶回去，并闪红提示
                     val nx = (px - s.x) / (d + 1e-6)
@@ -96,6 +108,11 @@ class ShapeField(
                     s.flash = 0.8
                 }
             }
+        }
+
+        cutscene?.let {
+            it.update(step)
+            if (!it.alive) cutscene = null
         }
 
         val it = bursts.iterator()
@@ -123,7 +140,7 @@ class ShapeField(
         var h = seed xor (gx * 0x9E3779B97F4A7C15uL.toLong()) xor (gy * 0xC2B2AE3D27D4EB4FuL.toLong())
         h = h xor (h ushr 30); h *= 0xBF58476D1CE4E5B9uL.toLong(); h = h xor (h ushr 27)
         // 12% 的格子没有缺口，留白
-        if ((h and 7L) == 0L) return null
+        if ((h and 3L) == 0L) return null
         val ox = ((h ushr 8) and 0xFFFF).toDouble() / 0xFFFF
         val oy = ((h ushr 24) and 0xFFFF).toDouble() / 0xFFFF
         val s = SShape.entries[((h ushr 40) % 3).toInt()]
