@@ -6,9 +6,10 @@
 纯黑底。实线。色块。note 式的细长矩形在几何骨架上呼吸、巡行、旋转。
 世界按区块无限生成，走多久都不会撞到尽头，也不会撞到同一张图。
 
-![世界](design/preview/world-00.png)
+![真机截图](design/preview/device-03.png)
 
-*截图由 `:core:frames` 调用与 APK 相同的生成器渲染，不是设计稿。*
+*这是在 GitHub Actions 上启动 Android 34 模拟器、安装 APK、实际运行后截的图
+（`device-check` 工作流），不是渲染稿。*
 
 ## 你能做四件事
 
@@ -52,6 +53,22 @@
 - note 是细长矩形，活着亮、睡着暗；
 - 纵深：远景层 0.86 视差 + 远景大弧，中景是玩法层，玩家拖尾在最前；
 - 五种中国传统色：月白、缃色、石青、品红、靛青。
+
+## 素材与调研
+
+- **贴图**：Phira 官方资源包 `assets/respack/{click,hold,drag,flick,hit_fx}.png`
+  （作者：星鹿ELEC、不会读谱的FW小赵呀），直接作为世界里的活物符号；
+  资源包规范见 `design/sprites/phira-info.yml`。
+- **配色**：Catppuccin Mocha（`#cdd6f4` `#89b4fa` `#a6e3a1` `#f9e2af` `#cba6f7`…）
+  与 Nord frost（`#88c0d0` `#5e81ac`），背景保持纯黑。
+- **形状画法**：填充 + 同色描边双层（参考 paper.js / p5.js 的路径绘制）。
+- **调研清单**：`docs/RESEARCH.md` 记录了 40 个克隆到本地的仓库、星数与许可证。
+
+## 远端验收
+
+`.github/workflows/device.yml` 会在 GitHub 的 runner 上：
+构建 APK → 开 KVM → 启动 Android 34 模拟器 → 安装并启动 → 截图 → 上传产物。
+所以"能不能跑、长什么样"不再靠猜。
 
 ## 声音
 
