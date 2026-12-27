@@ -33,6 +33,7 @@ class World(val seed: Long = 20261227L) {
         private set
 
     val waves = ArrayList<Wave>()
+    val drawn = ArrayList<DrawnLine>()
     var time = 0.0
         private set
 
@@ -171,6 +172,14 @@ class World(val seed: Long = 20261227L) {
             }
         }
 
+        // 玩家画的线：随时间淡去
+        val dit = drawn.iterator()
+        while (dit.hasNext()) {
+            val d = dit.next()
+            d.life -= step
+            if (d.life <= 0.0) dit.remove()
+        }
+
         // 脉冲
         val spawned = ArrayList<Wave>(4)
         val it = waves.iterator()
@@ -197,6 +206,20 @@ class World(val seed: Long = 20261227L) {
                         if (effectiveRule(chunk, note) == RuleKind.RELAY && w.energy > 0.30 && waves.size + spawned.size < 16) {
                             spawned.add(Wave(note.position.x, note.position.y, w.energy * 0.62))
                         }
+                        // 玩家画的线也会传导：这是玩家自己造的律法
+                        if (w.energy > 0.35 && waves.size + spawned.size < 16 && w.radius > 4.0) {
+                            var relayed = false
+                            for (d in drawn) {
+                                for (p in d.points) {
+                                    if (abs(p.distanceTo(Vec2(w.x, w.y)) - w.radius) < 2.6) {
+                                        spawned.add(Wave(p.x, p.y, w.energy * 0.55))
+                                        relayed = true
+                                        break
+                                    }
+                                }
+                                if (relayed) break
+                            }
+                        }
                     }
                 }
             }
@@ -222,6 +245,28 @@ class World(val seed: Long = 20261227L) {
     }
 
     // ---------------------------------------------------------------- 玩家行为
+
+    /** 冲刺：一口气推出去，冷却很短。 */
+    fun dash() {
+        val sp = kotlin.math.hypot(playerVX, playerVY)
+        val dx: Double
+        val dy: Double
+        if (sp > 2.0) {
+            dx = playerVX / sp
+            dy = playerVY / sp
+        } else {
+            dx = kotlin.math.cos(playerAngle)
+            dy = kotlin.math.sin(playerAngle)
+        }
+        playerVX += dx * 46.0
+        playerVY += dy * 46.0
+    }
+
+    fun addDrawn(points: List<Vec2>) {
+        if (points.size < 2) return
+        drawn.add(DrawnLine(points))
+        if (drawn.size > 6) drawn.removeAt(0)
+    }
 
     fun pulse() {
         if (waves.size > 12) return

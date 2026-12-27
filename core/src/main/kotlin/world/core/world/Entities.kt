@@ -117,6 +117,11 @@ class Chunk(val cx: Int, val cy: Int) {
     }
 }
 
+/** 玩家亲手画的线：会传导脉冲，活 25 秒后淡去。 */
+class DrawnLine(val points: List<Vec2>) {
+    var life: Double = 25.0
+}
+
 /** 脉冲：玩家发出的、沿几何扩散的一圈。它把死物叫醒。 */
 class Wave(var x: Double, var y: Double, var energy: Double = 1.0) {
     var radius: Double = 1.5

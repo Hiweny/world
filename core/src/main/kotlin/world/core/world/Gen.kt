@@ -30,7 +30,16 @@ object Gen {
         val rng = Hr(hash2(cx, cy, seed))
         val regime = (hash2(cx / 3, cy / 3, seed * 31 + 7) ushr 8).toInt().let { (it % 97 + 97) % 97 }
         val accent = ACCENTS[((cx * 7 + cy * 13) % ACCENTS.size + ACCENTS.size) % ACCENTS.size]
-        val style = ((cx * 2 + cy * 3 + regime) % 5 + 5) % 5
+        val raw = ((cx * 2 + cy * 3 + regime) % 9 + 9) % 9
+        // 0..8 映射到五种母题，环只占两档，桁架/长弦/晶格占多数
+        val style = when (raw) {
+            0, 1 -> 1   // 桁架
+            2, 3 -> 4   // 长弦
+            4, 5 -> 2   // 晶格
+            6 -> 3      // 同心环
+            7 -> 0      // 弧扇
+            else -> 4
+        }
 
         // 一块只有一个主母题：大形状、留大黑，构图才立得住
         val center = Vec2(
@@ -39,13 +48,38 @@ object Gen {
         )
         motif(chunk, style, center, rng.range(1.15, 1.45), accent, rng)
 
+        // 全局长线：由世界坐标直接决定，所以相邻区块的线会在边界处自然接上，
+        // 世界看起来是一整片连续的线场，而不是一格一格的岛。
+        for (k in 0 until 3) {
+            val baseY = k * Chunk.SIZE / 3.0 + ((cx * 17 + k * 29) % 11) * 1.7
+            val slope = 0.06 * (((cx + k) % 5) - 2)
+            var prev = Vec2(chunk.originX - 6, baseY + slope * (chunk.originX - 6 - chunk.originX))
+            var xStep = chunk.originX - 6
+            while (xStep < chunk.originX + Chunk.SIZE + 6) {
+                xStep += 12.0
+                val ny = baseY + slope * (xStep - chunk.originX) + kotlin.math.sin(xStep * 0.02 + k) * 1.2
+                val next = Vec2(xStep, ny)
+                chunk.line(prev, next, Palette.INK.toLong(), 19)
+                prev = next
+            }
+        }
+
         // 一块里再放一个小母题，错开位置：密度上来，但黑仍然占大头
         val smallCenter = Vec2(
             chunk.originX + (if (center.x - chunk.originX > Chunk.SIZE / 2) rng.range(0.12, 0.3) else rng.range(0.7, 0.88)) * Chunk.SIZE,
             chunk.originY + (if (center.y - chunk.originY > Chunk.SIZE / 2) rng.range(0.12, 0.3) else rng.range(0.7, 0.88)) * Chunk.SIZE
         )
         val accent2 = ACCENTS[(((cx * 7 + cy * 13) + 3) % ACCENTS.size + ACCENTS.size) % ACCENTS.size]
-        motif(chunk, (style + 2) % 5, smallCenter, rng.range(0.5, 0.7), accent2, rng)
+        // 小尺度的“强调线组”：几根平行短线，给大构图做注脚
+        val barAngle = rng.range(-0.4, 0.4) + if (rng.chance(0.5)) PI / 2 else 0.0
+        val barDir = Vec2.fromAngle(barAngle)
+        val barNormal = Vec2.fromAngle(barAngle + PI / 2)
+        val bars = 3 + rng.nextInt(3)
+        for (b in 0 until bars) {
+            val off = barNormal * ((b - bars / 2.0) * 3.4)
+            val len = rng.range(8.0, 18.0)
+            chunk.line(smallCenter + off - barDir * (len / 2), smallCenter + off + barDir * (len / 2), accent2, 26, 1.2f)
+        }
 
         // 张出去的骨架线：把这一块和邻块连起来，世界因此是一条连续的线界
         val outCount = 2 + rng.nextInt(2)

@@ -71,6 +71,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     private var downAt = 0L
     private var moved = false
     private var longPressFired = false
+    private var lastTapTime = 0L
+    private var drawMode = false
+    private var drawing = false
+    private val currentStroke = ArrayList<Vec2>()
+
     private var toast = ""
     private var toastUntil = 0L
     private var time = 0.0
@@ -90,6 +95,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
     }
     private val path = Path()
     private var pulseRect = RectF()
+    private var drawRect = RectF()
 
     // Phira 资源包里的按键贴图（click / hold / drag / flick / hit_fx）
     private val spriteClick = BitmapFactory.decodeResource(resources, R.drawable.click)
@@ -201,6 +207,7 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         drawLayer(c, pcx, pcy, parallax = 1.0, alphaScale = 2.2, widthScale = 1.7f)
         drawNotes(c, pcx, pcy)
         drawCores(c, pcx, pcy)
+        drawDrawn(c)
         drawWaves(c)
         drawPlayer(c)
         drawHud(c, w, h)
@@ -325,6 +332,29 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         }
     }
 
+    private fun drawDrawn(c: Canvas) {
+        for (d in world.drawn) {
+            val alpha = (200 * (d.life / 25.0)).toInt().coerceIn(20, 200)
+            linePaint.color = rgb(Palette.MAUVE.toLong(), alpha)
+            linePaint.strokeWidth = 2.2f * density
+            var prev: Vec2? = null
+            for (p in d.points) {
+                prev?.let { c.drawLine(sx(it.x), sy(it.y), sx(p.x), sy(p.y), linePaint) }
+                prev = p
+            }
+        }
+        if (drawing && currentStroke.size > 1) {
+            linePaint.color = rgb(Palette.MAUVE.toLong(), 230)
+            linePaint.strokeWidth = 2.6f * density
+            var prev = currentStroke.first()
+            for (i in 1 until currentStroke.size) {
+                val p = currentStroke[i]
+                c.drawLine(sx(prev.x), sy(prev.y), sx(p.x), sy(p.y), linePaint)
+                prev = p
+            }
+        }
+    }
+
     private fun drawWaves(c: Canvas) {
         for (chime in world.chimes) {
             val r = 9f * density
@@ -391,6 +421,19 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
         textPaint.color = rgb(Palette.INK.toLong(), 72)
         c.drawText("拖动移动 · 轻触脉冲 · 点规则核改写律法 · 长按种下新核", pad, h - pad, textPaint)
 
+        // 画线按钮
+        val dx0 = 58f * density
+        val dy0 = h - 62f * density
+        drawRect = RectF(dx0 - 34f * density, dy0 - 22f * density, dx0 + 34f * density, dy0 + 22f * density)
+        linePaint.color = if (drawMode) rgb(Palette.MAUVE.toLong(), 230) else rgb(Palette.INK.toLong(), 70)
+        linePaint.strokeWidth = 1.3f * density
+        c.drawRoundRect(drawRect, 10f * density, 10f * density, linePaint)
+        textPaint.textSize = 11f * density
+        textPaint.color = if (drawMode) rgb(Palette.MAUVE.toLong(), 240) else rgb(Palette.INK.toLong(), 150)
+        textPaint.textAlign = Paint.Align.CENTER
+        c.drawText("画线", dx0, dy0 + 4f * density, textPaint)
+        textPaint.textAlign = Paint.Align.LEFT
+
         // 脉冲按钮
         val cx = w - 62f * density
         val cy = h - 62f * density
@@ -430,6 +473,17 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
                     doPulse()
                     return true
                 }
+                if (drawRect.contains(e.x, e.y)) {
+                    drawMode = !drawMode
+                    showToast(if (drawMode) "画线：拖出你自己的律法线" else "退出画线")
+                    return true
+                }
+                if (drawMode) {
+                    drawing = true
+                    currentStroke.clear()
+                    currentStroke.add(Vec2(camX + (e.x - width / 2.0) / viewScale, camY + (e.y - height / 2.0) / viewScale))
+                    return true
+                }
                 joyActive = true
                 joyOriginX = e.x; joyOriginY = e.y
                 joyX = e.x; joyY = e.y
@@ -438,6 +492,11 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (drawing) {
+                    val p = Vec2(camX + (e.x - width / 2.0) / viewScale, camY + (e.y - height / 2.0) / viewScale)
+                    if (currentStroke.isEmpty() || currentStroke.last().distanceTo(p) > 2.0) currentStroke.add(p)
+                    return true
+                }
                 val dx = e.x - downX
                 val dy = e.y - downY
                 if (hypot(dx, dy) > 12f * density) moved = true
@@ -455,11 +514,30 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
 
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
+                if (drawing) {
+                    drawing = false
+                    if (currentStroke.size >= 2) {
+                        actions.add(Runnable { world.addDrawn(ArrayList(currentStroke)) })
+                        performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                    }
+                    currentStroke.clear()
+                    return true
+                }
                 joyActive = false
                 inputX = 0.0
                 inputY = 0.0
                 val quick = System.currentTimeMillis() - downAt < 260 && !moved && !longPressFired
-                if (quick) tapAt(e.x, e.y)
+                if (quick) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastTapTime < 280) {
+                        actions.add(Runnable { world.dash() })
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        lastTapTime = 0
+                    } else {
+                        lastTapTime = now
+                        tapAt(e.x, e.y)
+                    }
+                }
                 return true
             }
 
