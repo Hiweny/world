@@ -94,8 +94,8 @@ object FieldGeom {
         val gy = zy * ZONE + ZONE / 2
         val fd = field(gx, gy, seed, 0.0)                     // 密度场
         val fa = field(gx, gy, seed, 11.0)                    // 走向场
-        val density = 1.35 + fd * 0.35                        // 约 1.0 ~ 1.7
-        val empty = fd < -0.90
+        val density = 1.65 + fd * 0.30                        // 约 1.3 ~ 1.95
+        val empty = fd < -0.95
 
         val h = hash(zx, zy, seed, 11L)
         val hc = hash(zx, zy, seed, 23L)
@@ -123,7 +123,7 @@ object FieldGeom {
         // 角度：每格自己挑，互不平行，因此永远不会拼成网格；被嵌入过就转一个角度
         val baseAngle = fa * PI * 0.42 + ((h ushr 24) % 4) * PI / 12.0 + bias + Mut.circle(mutate) * PI / 18.0
         val kinds = intArrayOf(2, 3, 3, 4, 4, 5)
-        val lineCount = (kinds[((h ushr 32) % kinds.size).toInt()] * density).toInt().coerceAtLeast(3) + Mut.circle(mutate)
+        val lineCount = (kinds[((h ushr 32) % kinds.size).toInt()] * density).toInt().coerceAtLeast(4) + Mut.circle(mutate)
         val lines = ArrayList<Seg>(lineCount)
         for (k in 0 until lineCount) {
             val hk = hash(zx, zy, seed, 101L + k)
