@@ -56,6 +56,19 @@ object PvRender {
         draw(g, field)
         ImageIO.write(img, "png", File(out, "still-01.png"))
         println("still 01 ok")
+
+        // 第二张：把镜头所在的块改写两次，看“走过就变样”是否读得出来
+        val zx = Math.floor(camX / FieldGeom.ZONE).toInt()
+        val zy = Math.floor(camY / FieldGeom.ZONE).toInt()
+        field.mutateAt(zx, zy)
+        field.mutateAt(zx, zy)
+        val img2 = BufferedImage(W, H, BufferedImage.TYPE_INT_RGB)
+        val g2 = img2.createGraphics()
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
+        draw(g2, field)
+        ImageIO.write(img2, "png", File(out, "still-02.png"))
+        println("still 02 ok")
     }
 
     private fun draw(g: Graphics2D, field: ShapeField) {

@@ -89,6 +89,12 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             prefs.getInt("score", 0),
             prefs.getInt("fitted", 0)
         )
+        prefs.getString("mutation", "")?.takeIf { it.isNotEmpty() }?.split(";")?.forEach { e ->
+            val parts = e.split(":")
+            if (parts.size == 2) {
+                parts[0].toLongOrNull()?.let { k -> parts[1].toIntOrNull()?.let { v -> field.mutation[k] = v } }
+            }
+        }
         camX = field.px
         camY = field.py
     }
@@ -156,6 +162,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             val beforeReject = field.rejected
             field.update(dt * timeScale(), inputX, inputY, dt)
             if (field.fitted > beforeFit) {
+                geomCache.clear()
                 sound.fit(field.fitted)
                 performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             } else if (field.rejected > beforeReject) {
@@ -265,8 +272,9 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
 
     private fun geom(zx: Int, zy: Int): ZoneGeom {
         val k = (zx.toLong() shl 32) xor (zy.toLong() and 0xFFFFFFFFL)
-        geomCache[k]?.let { return it }
-        val g = FieldGeom.of(zx, zy, field.seed)
+        val m = field.mutationOf(zx, zy)
+        geomCache[k]?.let { if (it.kind == m || true) return it }
+        val g = FieldGeom.of(zx, zy, field.seed, field.mutationOf(zx, zy))
         if (geomCache.size > 220) geomCache.clear()
         geomCache[k] = g
         return g
@@ -648,6 +656,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             .putInt("shape", field.shape.ordinal)
             .putInt("score", field.score)
             .putInt("fitted", field.fitted)
+            .putString("mutation", field.mutation.entries.joinToString(";") { "${it.key}:${it.value}" })
             .apply()
     }
 

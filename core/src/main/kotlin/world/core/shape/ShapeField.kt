@@ -40,6 +40,8 @@ class ShapeField(
     var cutscene: Cutscene? = null
         private set
     val sockets = HashMap<Long, Socket?>()
+    /** 被玩家嵌入改写过的块：key → 改写次数。 */
+    val mutation = HashMap<Long, Int>()
     private val socketsByZone = HashMap<Long, List<Socket>>()
 
     /** 玩家碰撞半径（世界单位）。 */
@@ -57,12 +59,23 @@ class ShapeField(
         cutscene = Cutscene(px, py, shape, z.main, z.kind)
     }
 
-    fun zoneAt(x: Double, y: Double): ZoneGeom =
-        FieldGeom.of(
-            Math.floor(x / FieldGeom.ZONE).toInt(),
-            Math.floor(y / FieldGeom.ZONE).toInt(),
-            seed
-        )
+    fun zoneAt(x: Double, y: Double): ZoneGeom {
+        val zx = Math.floor(x / FieldGeom.ZONE).toInt()
+        val zy = Math.floor(y / FieldGeom.ZONE).toInt()
+        return FieldGeom.of(zx, zy, seed, mutationOf(zx, zy))
+    }
+
+    fun mutationOf(zx: Int, zy: Int): Int = mutation[key(zx, zy)] ?: 0
+
+    /** 玩家嵌入后改写这一块的构筑。 */
+    fun mutateAt(zx: Int, zy: Int) {
+        val k = key(zx, zy)
+        mutation[k] = (mutation[k] ?: 0) + 1
+        socketsByZone.remove(k xor 0x5DEECE66DL)
+        sockets.remove(k)
+    }
+
+    fun cellOf(x: Double): Int = Math.floor(x / FieldGeom.ZONE).toInt()
 
     fun setShape(s: SShape) {
         if (s == shape) return
@@ -104,6 +117,7 @@ class ShapeField(
                     s.flash = 1.0
                     fitted++
                     score += 100
+                    mutateAt(cellOf(s.x), cellOf(s.y))
                     bursts.add(Burst(s.x, s.y, s.color, s.shape))
                     cutscene = Cutscene(s.x, s.y, s.shape, s.color, zoneAt(s.x, s.y).kind)
                 } else {

@@ -58,12 +58,28 @@ object FieldGeom {
         return a
     }
 
-    fun of(zx: Int, zy: Int, seed: Long): ZoneGeom {
+    /**
+     * @param mutate 这一块被玩家嵌入过几次。每嵌一次，构筑会转一个角度、多一条线、换一次颜色，
+     *               永久留在世界上。
+     */
+    fun of(zx: Int, zy: Int, seed: Long, mutate: Int = 0): ZoneGeom {
+        // 大区：每 3×3 块共享一套疏密，避免整张图一个样；有的区干脆是空地
+        val dx = Math.floorDiv(zx, 3)
+        val dy = Math.floorDiv(zy, 3)
+        val hd = hash(dx, dy, seed, 5L)
+        val density = 0.6 + (hd ushr 8) % 100 / 100.0        // 0.6 ~ 1.6
+        val empty = (hd ushr 20) % 7 == 0L                    // 七分之一的大区是留白
+
         val h = hash(zx, zy, seed, 11L)
         val hc = hash(zx, zy, seed, 23L)
-        val main = PALETTE[((hc ushr 8) % PALETTE.size).toInt()]
+        var main = PALETTE[((hc ushr 8) % PALETTE.size).toInt()]
         var fill = PALETTE[((hc ushr 17) % PALETTE.size).toInt()]
         if (fill == main) fill = PALETTE[((hc ushr 26) % PALETTE.size).toInt()]
+        // 被玩家改写过的块换成暖色，一眼认得出来
+        if (mutate > 0) {
+            main = if (mutate % 2 == 0) Palette.PINK.toLong() else Palette.PEACH.toLong()
+            fill = if (mutate % 2 == 0) Palette.PEACH.toLong() else Palette.PINK.toLong()
+        }
 
         val cx = zx * ZONE + ZONE / 2
         val cy = zy * ZONE + ZONE / 2
@@ -73,10 +89,14 @@ object FieldGeom {
         val px = cx + ox
         val py = cy + oy
 
-        // 角度：每格自己挑，互不平行，因此永远不会拼成网格
-        val baseAngle = ((h ushr 24) % 12) * PI / 12.0 + 0.13
-        val kinds = intArrayOf(3, 4, 5, 6, 4, 5)
-        val lineCount = kinds[((h ushr 32) % kinds.size).toInt()]
+        if (empty && mutate == 0) {
+            return ZoneGeom(0, emptyList(), emptyList(), emptyList(), emptyList(), main, fill)
+        }
+
+        // 角度：每格自己挑，互不平行，因此永远不会拼成网格；被嵌入过就转一个角度
+        val baseAngle = ((h ushr 24) % 12) * PI / 12.0 + 0.13 + mutate * PI / 12.0
+        val kinds = intArrayOf(2, 3, 3, 4, 4, 5)
+        val lineCount = (kinds[((h ushr 32) % kinds.size).toInt()] * density).toInt() + mutate
         val lines = ArrayList<Seg>(lineCount)
         for (k in 0 until lineCount) {
             val hk = hash(zx, zy, seed, 101L + k)
@@ -95,7 +115,7 @@ object FieldGeom {
         // 闭合图形：一格一个母题，大小按格子的分量
         val loops = ArrayList<DoubleArray>()
         val fills = ArrayList<DoubleArray>()
-        val r = ZONE * (0.09 + (h ushr 40) % 70 / 1000.0)
+        val r = ZONE * (0.09 + (h ushr 40) % 70 / 1000.0) * (1.0 + mutate * 0.25)
         when (((h ushr 44) % 3).toInt()) {
             0 -> { loops.add(poly(px, py, 6, r, 0.0)); loops.add(poly(px, py, 6, r * 0.52, PI / 6)) ; fills.add(poly(px, py, 6, r * 0.24, 0.0)) }
             1 -> { loops.add(poly(px, py, 3, r, baseAngle)); loops.add(poly(px, py, 3, r * 0.58, baseAngle + PI)) ; fills.add(poly(px, py, 3, r * 0.22, baseAngle)) }
@@ -115,6 +135,10 @@ object FieldGeom {
         val w = ZONE * (0.13 + (hs ushr 20) % 90 / 1000.0)
         val hgt = w * (0.28 + (hs ushr 28) % 40 / 100.0)
         slabs.add(Slab(sx, sy, w, hgt, baseAngle, fill))
+        // 被嵌入过的块：多一块薄板，颜色更亮，看得见“我改过这里”
+        if (mutate > 0) {
+            slabs.add(Slab(sx - cos(sa) * w * 0.7, sy - sin(sa) * w * 0.7, w * 0.55, hgt * 0.7, baseAngle + PI / 3, main))
+        }
 
         return ZoneGeom(((h ushr 48) % 3).toInt(), loops, fills, lines, slabs, main, fill)
     }
