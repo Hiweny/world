@@ -23,7 +23,10 @@ import kotlin.math.sin
 import world.core.Palette
 import world.core.shape.SShape
 import world.core.shape.ShapeField
+import world.core.shape.FieldGeom
+import world.core.shape.Seg
 import world.core.shape.Socket
+import world.core.shape.ZoneGeom
 import world.core.shape.ZoneStyle
 import world.core.shape.Zones
 
@@ -73,6 +76,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     private val path = Path()
 
     private var shapeRects = ArrayList<Pair<SShape, RectF>>()
+    private val geomCache = HashMap<Long, ZoneGeom>()
     private var dashRect = RectF()
 
     init {
@@ -173,26 +177,38 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         val right = camX + VIEW_W
         val top = camY - VIEW_W
         val bottom = camY + VIEW_W
-        val zx0 = Math.floor(left / Zones.SIZE).toInt()
-        val zx1 = Math.floor(right / Zones.SIZE).toInt()
-        val zy0 = Math.floor(top / Zones.SIZE).toInt()
-        val zy1 = Math.floor(bottom / Zones.SIZE).toInt()
+        val zx0 = Math.floor(left / FieldGeom.ZONE).toInt()
+        val zx1 = Math.floor(right / FieldGeom.ZONE).toInt()
+        val zy0 = Math.floor(top / FieldGeom.ZONE).toInt()
+        val zy1 = Math.floor(bottom / FieldGeom.ZONE).toInt()
 
-        for (zy in zy0..zy1) for (zx in zx0..zx1) {
-            val style = Zones.at(zx * Zones.SIZE + 1, zy * Zones.SIZE + 1, field.seed)
-            drawBlocks(c, zx, zy, style)
+        // 1. 全局轴线：贯穿整个世界的连续长线（跨域不断）
+        line.strokeWidth = 1f
+        line.color = rgb(Palette.INK.toLong(), 26)
+        var ax = Math.floor(left / FieldGeom.ZONE) * FieldGeom.ZONE
+        while (ax <= right) {
+            c.drawLine(sx(ax), 0f, sx(ax), h, line)
+            ax += FieldGeom.ZONE
         }
-        for (zy in zy0..zy1) for (zx in zx0..zx1) {
-            val style = Zones.at(zx * Zones.SIZE + 1, zy * Zones.SIZE + 1, field.seed)
-            drawZoneLines(c, zx, zy, style)
+        var ay = Math.floor(top / FieldGeom.ZONE) * FieldGeom.ZONE
+        while (ay <= bottom) {
+            c.drawLine(0f, sy(ay), w, sy(ay), line)
+            ay += FieldGeom.ZONE
         }
 
-        val gx0 = Math.floor(left / ShapeField.GRID).toInt() - 1
-        val gx1 = Math.floor(right / ShapeField.GRID).toInt() + 1
-        val gy0 = Math.floor(top / ShapeField.GRID).toInt() - 1
-        val gy1 = Math.floor(bottom / ShapeField.GRID).toInt() + 1
-        for (gy in gy0..gy1) for (gx in gx0..gx1) {
-            field.socketAt(gx, gy)?.let { drawSocket(c, it) }
+        // 2. 每域：色带 → 结构线 → 主族线 → 次族线 → 强调线
+        for (zy in zy0..zy1) for (zx in zx0..zx1) {
+            val z = geom(zx, zy)
+            drawSlabs(c, z)
+            drawSegs(c, z.seams, z.main, 46, 1.0f)
+            drawSegs(c, z.lines, z.main, 92, 1.3f)
+            drawSegs(c, z.sub, z.main, 48, 1.0f)
+            drawSegs(c, z.accents, z.main, 130, 1.9f)
+        }
+
+        // 3. 缺口：落在族线上，一眼能看出“线被切了一个口”
+        for (zy in zy0..zy1) for (zx in zx0..zx1) {
+            field.socketIn(zx, zy)?.let { drawSocket(c, it) }
         }
 
         for (b in field.bursts) {
@@ -209,130 +225,68 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         drawHud(c, w, h)
     }
 
-    private fun drawBlocks(c: Canvas, zx: Int, zy: Int, style: ZoneStyle) {
-        val baseX = zx * Zones.SIZE
-        val baseY = zy * Zones.SIZE
-        var i = 0
-        while (i * CELL < Zones.SIZE) {
-            var j = 0
-            while (j * CELL < Zones.SIZE) {
-                val cx = baseX + i * CELL
-                val cy = baseY + j * CELL
-                var h = field.seed xor ((cx.toLong()) * 0x9E3779B1L) xor ((cy.toLong()) * 0xC2B2AE3DL)
-                h = h xor (h ushr 31); h *= 0xBF58476D1CE4E5B9uL.toLong(); h = h xor (h ushr 29)
-                val filled = if (style.dense) (h and 3L) == 0L else (h and 7L) == 0L
-                if (filled) drawSlab(c, cx, cy, CELL, style.fill, 26)
-                j++
-            }
-            i++
-        }
+    private fun geom(zx: Int, zy: Int): ZoneGeom {
+        val k = (zx.toLong() shl 32) xor (zy.toLong() and 0xFFFFFFFFL)
+        geomCache[k]?.let { return it }
+        val g = FieldGeom.of(zx, zy, field.seed)
+        if (geomCache.size > 220) geomCache.clear()
+        geomCache[k] = g
+        return g
     }
 
-    private fun drawSlab(c: Canvas, x: Double, y: Double, size: Double, color: Long, alpha: Int) {
-        val x1 = x + size
-        val y1 = y + size
-        path.reset()
-        path.moveTo(sx(x), sy(y))
-        path.lineTo(sx(x1), sy(y))
-        path.lineTo(sx(x1), sy(y1))
-        path.lineTo(sx(x), sy(y1))
-        path.close()
-        fill.color = rgb(color, alpha)
-        c.drawPath(path, fill)
-        // 侧面：让色块有厚度
-        path.reset()
-        path.moveTo(sx(x), sy(y1))
-        path.lineTo(sx(x1), sy(y1))
-        path.lineTo(sx(x1), sy(y1) + vv(LIFT))
-        path.lineTo(sx(x), sy(y1) + vv(LIFT))
-        path.close()
-        fill.color = rgb(color, (alpha * 0.55).toInt())
-        c.drawPath(path, fill)
-        line.color = rgb(color, (alpha * 2.4).toInt().coerceAtMost(210))
-        line.strokeWidth = 1.1f * density
-        path.reset()
-        path.moveTo(sx(x), sy(y))
-        path.lineTo(sx(x1), sy(y))
-        path.lineTo(sx(x1), sy(y1))
-        path.lineTo(sx(x), sy(y1))
-        path.close()
-        c.drawPath(path, line)
+    private fun drawSegs(c: Canvas, segs: List<Seg>, color: Long, alpha: Int, width: Float) {
+        if (segs.isEmpty()) return
+        line.color = rgb(color, alpha)
+        line.strokeWidth = width * density
+        for (s in segs) c.drawLine(sx(s.x0), sy(s.y0), sx(s.x1), sy(s.y1), line)
     }
 
-    private fun drawZoneLines(c: Canvas, zx: Int, zy: Int, style: ZoneStyle) {
-        val x0 = zx * Zones.SIZE
-        val y0 = zy * Zones.SIZE
-        val x1 = x0 + Zones.SIZE
-        val y1 = y0 + Zones.SIZE
-        val over = Zones.SIZE * 0.09
-        line.color = rgb(style.main, 105)
-        line.strokeWidth = 1.5f * density
-        when (style.kind) {
-            0 -> {
-                var k = 0
-                while (x0 + k * 62 <= x1) {
-                    val x = x0 + k * 62
-                    c.drawLine(sx(x), sy(y0 - over), sx(x), sy(y1 + over), line)
-                    k++
-                }
-                var m = 0
-                while (y0 + m * 62 <= y1) {
-                    val y = y0 + m * 62
-                    c.drawLine(sx(x0 - over), sy(y), sx(x1 + over), sy(y), line)
-                    m++
-                }
-            }
-            1 -> {
-                var cc = -Zones.SIZE
-                while (cc < Zones.SIZE) {
-                    c.drawLine(sx(x0 + cc - over), sy(y0 - over), sx(x0 + cc + Zones.SIZE + over), sy(y1 + over), line)
-                    c.drawLine(sx(x0 + cc - over), sy(y1 + over), sx(x0 + cc + Zones.SIZE + over), sy(y0 - over), line)
-                    cc += 74.0
-                }
-            }
-            2 -> {
-                val cxm = x0 + Zones.SIZE / 2
-                val cym = y0 + Zones.SIZE / 2
-                for (k in 0 until 12) {
-                    val a = k * PI / 6.0 + style.angle
-                    c.drawLine(
-                        sx(cxm), sy(cym),
-                        sx(cxm + cos(a) * Zones.SIZE * 0.78), sy(cym + sin(a) * Zones.SIZE * 0.78), line
-                    )
-                }
-            }
-            else -> {
-                var x = x0 - 40
-                var up = true
-                var prevX = x
-                var prevY = if (up) y0 + 60 else y0 + Zones.SIZE - 60
-                while (x < x1 + 40) {
-                    x += 78
-                    val y = if (up) y0 + Zones.SIZE - 60 else y0 + 60
-                    c.drawLine(sx(prevX), sy(prevY), sx(x), sy(y), line)
-                    prevX = x; prevY = y; up = !up
-                }
-            }
+    private fun drawSlabs(c: Canvas, z: ZoneGeom) {
+        for (s in z.slabs) {
+            val ux = cos(s.angle); val uy = sin(s.angle)
+            val nx = -uy; val ny = ux
+            val hw = s.w / 2; val hh = s.h / 2
+            val p = Path()
+            val xs = DoubleArray(4); val ys = DoubleArray(4)
+            val ax = doubleArrayOf(s.x + ux * hw + nx * hh, s.x + ux * hw - nx * hh, s.x - ux * hw - nx * hh, s.x - ux * hw + nx * hh)
+            val ay2 = doubleArrayOf(s.y + uy * hw + ny * hh, s.y + uy * hw - ny * hh, s.y - uy * hw - ny * hh, s.y - uy * hw + ny * hh)
+            for (i in 0 until 4) { xs[i] = sx(ax[i]).toDouble(); ys[i] = sy(ay2[i]).toDouble() }
+            p.moveTo(xs[0].toFloat(), ys[0].toFloat())
+            for (i in 1 until 4) p.lineTo(xs[i].toFloat(), ys[i].toFloat())
+            p.close()
+            fill.color = rgb(s.color, 40)
+            c.drawPath(p, fill)
+
+            val side = Path()
+            side.moveTo(xs[3].toFloat(), ys[3].toFloat())
+            side.lineTo(xs[2].toFloat(), ys[2].toFloat())
+            side.lineTo(xs[2].toFloat(), ys[2].toFloat() + vv(LIFT))
+            side.lineTo(xs[3].toFloat(), ys[3].toFloat() + vv(LIFT))
+            side.close()
+            fill.color = rgb(s.color, 22)
+            c.drawPath(side, fill)
+
+            line.color = rgb(s.color, 96)
+            line.strokeWidth = 1.1f * density
+            c.drawPath(p, line)
         }
     }
 
     private fun drawSocket(c: Canvas, s: Socket) {
+        // 先挖空，让下面的线断在缺口边上——读作“线上的槽”
         val p = shapePath(s.x, s.y, s.r, s.shape, 0.0)
         fill.color = Color.BLACK
         c.drawPath(p, fill)
+        line.color = rgb(s.color, if (s.filled) 110 else 205)
+        line.strokeWidth = (if (s.filled) 1.6f else 2.4f) * density
+        c.drawPath(p, line)
+        // 内圈：小一号的同心形状，增加制图感
+        line.color = rgb(s.color, if (s.filled) 60 else 90)
+        line.strokeWidth = 1.0f * density
+        c.drawPath(shapePath(s.x, s.y, s.r * 0.55, s.shape, 0.0), line)
         if (s.filled) {
-            fill.color = rgb(s.color, 235)
+            fill.color = rgb(s.color, 200)
             c.drawPath(p, fill)
-            line.color = rgb(Palette.INK.toLong(), 200)
-            line.strokeWidth = 2f * density
-            c.drawPath(p, line)
-        } else {
-            line.color = rgb(s.color, (140 + s.flash * 100).toInt().coerceAtMost(255))
-            line.strokeWidth = 2.2f * density
-            c.drawPath(p, line)
-            line.color = rgb(s.color, 60)
-            line.strokeWidth = 1.1f * density
-            c.drawPath(shapePath(s.x, s.y, s.r * 0.62, s.shape, 0.0), line)
         }
     }
 

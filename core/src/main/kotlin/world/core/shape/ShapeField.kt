@@ -35,7 +35,7 @@ class ShapeField(
     val bursts = ArrayList<Burst>()
     var cutscene: Cutscene? = null
         private set
-    val sockets = HashMap<Long, Socket>()
+    val sockets = HashMap<Long, Socket?>()
 
     /** 玩家碰撞半径（世界单位）。 */
     val radius: Double get() = 9.0
@@ -48,9 +48,16 @@ class ShapeField(
 
     /** 在玩家所在位置手动触发一次过场（调试/试看）。 */
     fun triggerCutscene() {
-        val z = Zones.at(px, py, seed)
+        val z = zoneAt(px, py)
         cutscene = Cutscene(px, py, shape, z.main, z.kind)
     }
+
+    fun zoneAt(x: Double, y: Double): ZoneGeom =
+        FieldGeom.of(
+            Math.floor(x / FieldGeom.ZONE).toInt(),
+            Math.floor(y / FieldGeom.ZONE).toInt(),
+            seed
+        )
 
     fun setShape(s: SShape) {
         if (s == shape) return
@@ -93,10 +100,7 @@ class ShapeField(
                     fitted++
                     score += 100
                     bursts.add(Burst(s.x, s.y, s.color, s.shape))
-                    cutscene = Cutscene(
-                        s.x, s.y, s.shape, s.color,
-                        Zones.at(s.x, s.y, seed).kind
-                    )
+                    cutscene = Cutscene(s.x, s.y, s.shape, s.color, zoneAt(s.x, s.y).kind)
                 } else {
                     // 形状不对：被顶回去，并闪红提示
                     val nx = (px - s.x) / (d + 1e-6)
@@ -125,45 +129,60 @@ class ShapeField(
 
     fun socketsNear(x: Double, y: Double): List<Socket> {
         val out = ArrayList<Socket>(4)
-        val gx = Math.floor(x / GRID).toInt()
-        val gy = Math.floor(y / GRID).toInt()
+        val zx = Math.floor(x / FieldGeom.ZONE).toInt()
+        val zy = Math.floor(y / FieldGeom.ZONE).toInt()
         for (dy in -1..1) for (dx in -1..1) {
-            socketAt(gx + dx, gy + dy)?.let { out.add(it) }
+            socketIn(zx + dx, zy + dy)?.let { out.add(it) }
         }
         return out
     }
 
-    /** 每个 110×110 的格子里，有一处缺口，位置与形状都由种子决定。 */
-    fun socketAt(gx: Int, gy: Int): Socket? {
-        val key = key(gx, gy)
-        sockets[key]?.let { return it }
-        var h = seed xor (gx * 0x9E3779B97F4A7C15uL.toLong()) xor (gy * 0xC2B2AE3D27D4EB4FuL.toLong())
+    /**
+     * 每个域最多一处缺口，而且一定落在该域的一条族线上，
+     * 位置避开色带——否则会和色块叠成一团。
+     */
+    fun socketIn(zx: Int, zy: Int): Socket? {
+        val k = key(zx, zy)
+        if (sockets.containsKey(k)) return sockets[k]
+        var h = seed xor (zx * 0x9E3779B97F4A7C15uL.toLong()) xor (zy * 0xC2B2AE3D27D4EB4FuL.toLong())
         h = h xor (h ushr 30); h *= 0xBF58476D1CE4E5B9uL.toLong(); h = h xor (h ushr 27)
-        // 12% 的格子没有缺口，留白
-        if ((h and 3L) == 0L) return null
-        val ox = ((h ushr 8) and 0xFFFF).toDouble() / 0xFFFF
-        val oy = ((h ushr 24) and 0xFFFF).toDouble() / 0xFFFF
-        val s = SShape.entries[((h ushr 40) % 3).toInt()]
-        val zone = Zones.at(gx * GRID, gy * GRID, seed)
-        // 缺口必须落在线 上，才像“线被切出一个槽”
-        var sx = gx * GRID + 26 + ox * (GRID - 52)
-        var sy = gy * GRID + 26 + oy * (GRID - 52)
-        if (zone.kind == 0 || zone.kind == 1) {
-            val spacing = 62.0
-            val nx = Math.round(sx / spacing) * spacing
-            val ny = Math.round(sy / spacing) * spacing
-            if (kotlin.math.abs(nx - sx) < kotlin.math.abs(ny - sy)) sx = nx else sy = ny
+        // 三分之一的域留白，不摆缺口
+        if ((h ushr 4) % 3 == 0L) { sockets[k] = null; return null }
+
+        val geom = FieldGeom.of(zx, zy, seed)
+        val s = SShape.entries[((h ushr 9) % 3).toInt()]
+        val angle = when (geom.kind) {
+            0 -> 0.0
+            1 -> Math.PI / 2
+            2 -> Math.PI / 6
+            else -> -Math.PI / 6
         }
-        val sock = Socket(sx, sy, s, 11.0, zone.main)
-        sock.angle = ((h ushr 48) and 3L) * 0.5
-        sockets[key] = sock
+        val spacing = when (geom.kind) {
+            0 -> 65.0
+            1 -> 78.0
+            2 -> 65.0
+            else -> 52.0
+        }
+        val ux = cos(angle); val uy = sin(angle)
+        val nx = -uy; val ny = ux
+        val cx = zx * FieldGeom.ZONE + FieldGeom.ZONE / 2
+        val cy = zy * FieldGeom.ZONE + FieldGeom.ZONE / 2
+
+        // 沿线走一个位置，法向对齐到最近的族线
+        val t = (((h ushr 16) % 1000).toDouble() / 1000.0 - 0.5) * FieldGeom.ZONE * 0.55
+        val rawN = (((h ushr 28) % 1000).toDouble() / 1000.0 - 0.5) * FieldGeom.ZONE * 0.55
+        val offN = Math.round(rawN / spacing) * spacing
+        val sx = cx + ux * t + nx * offN
+        val sy = cy + uy * t + ny * offN
+
+        val sock = Socket(sx, sy, s, 13.0, geom.main)
+        sock.angle = angle
+        sockets[k] = sock
         return sock
     }
 
     private fun key(gx: Int, gy: Int): Long =
         (gx.toLong() shl 32) xor (gy.toLong() and 0xFFFFFFFFL)
 
-    companion object {
-        const val GRID = 110.0
-    }
+    companion object
 }
