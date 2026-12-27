@@ -80,28 +80,14 @@ object PvRender {
         val top = camY - VIEW_W
         val bottom = camY + VIEW_W
 
-        // 1. 全局轴线：每 520 一条，贯穿整个视野，跨域也连续
-        g.stroke = BasicStroke(1f)
-        g.color = rgb(Palette.INK.toLong(), 26)
-        var ax = Math.floor(left / FieldGeom.ZONE) * FieldGeom.ZONE
-        while (ax <= right) {
-            g.drawLine(sx(ax).toInt(), 0, sx(ax).toInt(), H)
-            ax += FieldGeom.ZONE
-        }
-        var ay = Math.floor(top / FieldGeom.ZONE) * FieldGeom.ZONE
-        while (ay <= bottom) {
-            g.drawLine(0, sy(ay).toInt(), W, sy(ay).toInt())
-            ay += FieldGeom.ZONE
-        }
-
         val zx0 = Math.floor(left / FieldGeom.ZONE).toInt()
         val zx1 = Math.floor(right / FieldGeom.ZONE).toInt()
         val zy0 = Math.floor(top / FieldGeom.ZONE).toInt()
         val zy1 = Math.floor(bottom / FieldGeom.ZONE).toInt()
 
-        // 2. 构筑：闭合母题 → 色板 → 长直线
+        // 构筑：长直线 → 色板 → 闭合母题
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
-            val z = FieldGeom.of(zx, zy, field.seed)
+            val z = FieldGeom.of(zx, zy, field.seed, field.mutationOf(zx, zy))
             g.color = rgb(z.main, 140)
             g.stroke = BasicStroke(1.2f)
             for (seg in z.lines) g.drawLine(sx(seg.x0).toInt(), sy(seg.y0).toInt(), sx(seg.x1).toInt(), sy(seg.y1).toInt())

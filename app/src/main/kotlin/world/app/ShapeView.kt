@@ -198,20 +198,6 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         val zy0 = Math.floor(top / FieldGeom.ZONE).toInt()
         val zy1 = Math.floor(bottom / FieldGeom.ZONE).toInt()
 
-        // 1. 全局轴线：贯穿整个世界的连续长线（跨域不断）
-        line.strokeWidth = 1f
-        line.color = rgb(Palette.INK.toLong(), 26)
-        var ax = Math.floor(left / FieldGeom.ZONE) * FieldGeom.ZONE
-        while (ax <= right) {
-            c.drawLine(sx(ax), 0f, sx(ax), h, line)
-            ax += FieldGeom.ZONE
-        }
-        var ay = Math.floor(top / FieldGeom.ZONE) * FieldGeom.ZONE
-        while (ay <= bottom) {
-            c.drawLine(0f, sy(ay), w, sy(ay), line)
-            ay += FieldGeom.ZONE
-        }
-
         // 2. 构筑：实心母题 → 闭合线 → 色板 → 长直线
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
             val z = geom(zx, zy)
