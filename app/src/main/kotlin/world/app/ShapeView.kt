@@ -52,6 +52,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
 
     private var inputX = 0.0
     private var inputY = 0.0
+    private var joyPointer = -1
     private var joyActive = false
     private var joyX = 0f
     private var joyY = 0f
@@ -77,9 +78,6 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
 
     private var shapeRects = ArrayList<Pair<SShape, RectF>>()
     private val geomCache = HashMap<Long, ZoneGeom>()
-    /** 玩家身后的拖影：最近若干个位置。 */
-    private val trail = ArrayList<FloatArray>()
-    private var lastTrailAt = 0.0
     private var dashRect = RectF()
 
     init {
@@ -163,6 +161,8 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
 
             val beforeFit = field.fitted
             val beforeReject = field.rejected
+            val beforeStarve = field.starved
+            val beforeEnergy = field.energy.sum()
             field.update(dt * timeScale(), inputX, inputY, dt)
             if (field.fitted > beforeFit) {
                 geomCache.clear()
@@ -179,10 +179,14 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 sound.reject()
                 performHapticFeedback(HapticFeedbackConstants.REJECT)
             }
-            if (time - lastTrailAt > 0.035) {
-                lastTrailAt = time
-                trail.add(floatArrayOf(field.px.toFloat(), field.py.toFloat()))
-                if (trail.size > 16) trail.removeAt(0)
+            if (field.starved > beforeStarve) {
+                sound.reject()
+                toast = "能量不足 · 先去吸收线灵"
+                toastUntil = System.currentTimeMillis() + 1500
+            }
+            if (field.energy.sum() > beforeEnergy) {
+                sound.pulse()
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             }
             val cs = field.cutscene
             push = cs?.zoom ?: 1.0
@@ -246,6 +250,16 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             drawSlabs(c, z)
         }
 
+        // 线灵
+        for (sp in field.spiritsNear(camX, camY, VIEW_W * 1.4)) {
+            val rr = u(4.2)
+            fill.color = rgb(sp.color, 150)
+            c.drawCircle(sx(sp.x), sy(sp.y), rr, fill)
+            line.color = rgb(sp.color, 220)
+            line.strokeWidth = 1f * density
+            c.drawCircle(sx(sp.x), sy(sp.y), rr * 1.9f, line)
+        }
+
         // 3. 缺口：落在族线上，一眼能看出“线被切了一个口”
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
             for (sock in field.socketsFor(zx, zy)) drawSocket(c, sock)
@@ -260,7 +274,6 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             }
         }
 
-        drawTrail(c)
         drawPlayer(c)
         field.cutscene?.let { drawCutscene(c, it) }
         drawHud(c, w, h)
@@ -359,42 +372,8 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         }
     }
 
-    /** 拖影：一条逐渐变细的折线，只在不怎么动的时候消失。 */
-    private fun drawTrail(c: Canvas) {
-        if (trail.size < 3) return
-        for (i in 1 until trail.size) {
-            val a = i.toFloat() / trail.size
-            val p0 = trail[i - 1]
-            val p1 = trail[i]
-            line.color = rgb(Palette.PINK.toLong(), (a * 70).toInt())
-            line.strokeWidth = (a * 5f) * density
-            c.drawLine(sx(p0[0].toDouble()), sy(p0[1].toDouble()), sx(p1[0].toDouble()), sy(p1[1].toDouble()), line)
-        }
-        // 太静止就把尾巴收掉
-        if (trail.size > 8 && hypot(field.vx, field.vy) < 6.0) trail.removeAt(0)
-    }
-
     private fun drawPlayer(c: Canvas) {
         val r = field.radius
-        val halo = u(r * 3.2f)
-        val sh = RadialGradient(
-            sx(field.px), sy(field.py), halo,
-            intArrayOf(Color.argb(46, 245, 194, 231), Color.TRANSPARENT),
-            null, Shader.TileMode.CLAMP
-        )
-        fill.shader = sh
-        c.drawCircle(sx(field.px), sy(field.py), halo, fill)
-        fill.shader = null
-        // 侧面
-        path.reset()
-        path.moveTo(sx(field.px - r), sy(field.py + r))
-        path.lineTo(sx(field.px + r), sy(field.py + r))
-        path.lineTo(sx(field.px + r), sy(field.py + r) + vv(r * 0.55))
-        path.lineTo(sx(field.px - r), sy(field.py + r) + vv(r * 0.55))
-        path.close()
-        fill.color = rgb(Palette.PINK.toLong(), 90)
-        c.drawPath(path, fill)
-
         val p = shapePath(field.px, field.py, r, field.shape, field.heading)
         fill.color = rgb(Palette.PINK.toLong(), 240)
         c.drawPath(p, fill)
@@ -402,12 +381,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         line.strokeWidth = 2.2f * density
         c.drawPath(p, line)
 
-        line.color = rgb(Palette.INK.toLong(), 150)
-        line.strokeWidth = 1.6f * density
-        c.drawLine(
-            sx(field.px), sy(field.py),
-            sx(field.px + cos(field.heading) * r * 1.7), sy(field.py + sin(field.heading) * r * 1.7), line
-        )
+
     }
 
     /**
@@ -482,7 +456,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     private fun drawHud(c: Canvas, w: Float, h: Float) {
         val pad = 20f * density
         fill.color = Color.argb(170, 0, 0, 0)
-        val panel = RectF(pad - 10f * density, pad - 12f * density, pad + 210f * density, pad + 44f * density)
+        val panel = RectF(pad - 10f * density, pad - 12f * density, pad + 230f * density, pad + 78f * density)
         c.drawRoundRect(panel, 10f * density, 10f * density, fill)
         line.color = rgb(Palette.INK.toLong(), 28)
         line.strokeWidth = 1f * density
@@ -495,6 +469,20 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         text.textSize = 10f * density
         text.color = rgb(Palette.INK.toLong(), 120)
         c.drawText("嵌入 ${field.fitted}    分数 ${field.score}", pad, pad + 32f * density, text)
+
+        // 三种形状的能量：形状 + 数量
+        var ex = pad + 2f * density
+        val ey = pad + 58f * density
+        for ((i, sh) in SShape.entries.withIndex()) {
+            val e = field.energy[i]
+            line.color = rgb(if (e > 0) Palette.INK.toLong() else Palette.INK.toLong(), if (e > 0) 210 else 60)
+            line.strokeWidth = 1.3f * density
+            c.drawPath(shapePathScreen(ex + 9f * density, ey, 6.5f * density, sh), line)
+            text.textSize = 10f * density
+            text.color = rgb(Palette.INK.toLong(), if (e > 0) 190 else 60)
+            c.drawText("$e", ex + 20f * density, ey + 4f * density, text)
+            ex += 46f * density
+        }
 
         // 控件底衬：极淡的黑，只为了让按钮和世界分开
         fill.color = Color.argb(120, 0, 0, 0)
@@ -509,9 +497,9 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         if (!joyActive) { joyX = joyOx; joyY = joyOy }
         line.color = rgb(Palette.INK.toLong(), if (joyActive) 90 else 40)
         line.strokeWidth = 1.2f * density
-        c.drawCircle(joyOx, joyOy, 46f * density, line)
+        c.drawCircle(joyOx, joyOy, 40f * density, line)
         fill.color = rgb(Palette.INK.toLong(), if (joyActive) 120 else 45)
-        c.drawCircle(joyX, joyY, 17f * density, fill)
+        c.drawCircle(joyX, joyY, 15f * density, fill)
 
         // 右：三种形态 + 冲刺
         shapeRects = ArrayList()
@@ -544,6 +532,15 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         c.drawText("冲刺", bx, dashRect.centerY() + 4f * density, text)
         text.textAlign = Paint.Align.LEFT
 
+        // 开局一句话：这世界要你干什么
+        if (field.fitted == 0 && time < 14.0) {
+            text.textSize = 11f * density
+            text.color = rgb(Palette.INK.toLong(), (140 * (1.0 - time / 14.0)).toInt().coerceIn(0, 255))
+            text.textAlign = Paint.Align.CENTER
+            c.drawText("吸收线灵 · 攒能量 · 嵌入缺口，改写这一片", w / 2f, h - 34f * density, text)
+            text.textAlign = Paint.Align.LEFT
+        }
+
         if (toast.isNotEmpty() && System.currentTimeMillis() < toastUntil) {
             text.textSize = 12f * density
             text.color = rgb(Palette.INK.toLong(), 220)
@@ -561,17 +558,21 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 path.addOval(RectF(sx(x) - rr, sy(y) - rr, sx(x) + rr, sy(y) + rr), Path.Direction.CW)
             }
             SShape.SQUARE -> {
-                path.moveTo(sx(x - r), sy(y - r))
-                path.lineTo(sx(x + r), sy(y - r))
-                path.lineTo(sx(x + r), sy(y + r))
-                path.lineTo(sx(x - r), sy(y + r))
+                val rr = u(r)
+                val cx0 = sx(x); val cy0 = sy(y)
+                path.moveTo(cx0 - rr, cy0 - rr)
+                path.lineTo(cx0 + rr, cy0 - rr)
+                path.lineTo(cx0 + rr, cy0 + rr)
+                path.lineTo(cx0 - rr, cy0 + rr)
                 path.close()
             }
             SShape.TRIANGLE -> {
+                val rr = u(r)
+                val cx0 = sx(x); val cy0 = sy(y)
                 for (k in 0..2) {
                     val a = rot + k * 2.0 * PI / 3.0 - PI / 2
-                    val px = sx(x + cos(a) * r * 1.15)
-                    val py = sy(y + sin(a) * r * 1.15)
+                    val px = (cx0 + cos(a) * rr * 1.15).toFloat()
+                    val py = (cy0 + sin(a) * rr * 1.15).toFloat()
                     if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
                 }
                 path.close()
@@ -605,55 +606,56 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     // ---------------------------------------------------------------- 触控
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        val x = e.x
-        val y = e.y
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
-            (context as? android.app.Activity)?.let { act ->
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                    act.window.insetsController?.hide(android.view.WindowInsets.Type.systemBars())
-                }
-            }
-        }
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val idx = e.actionIndex
+                val id = e.getPointerId(idx)
+                val x = e.getX(idx)
+                val y = e.getY(idx)
+                (context as? android.app.Activity)?.let { act ->
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                        act.window.insetsController?.hide(android.view.WindowInsets.Type.systemBars())
+                    }
+                }
                 if (dashRect.contains(x, y)) {
                     field.dash()
                     sound.dash()
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     return true
                 }
-                for ((s, rect) in shapeRects) {
+                for ((sh, rect) in shapeRects) {
                     if (rect.contains(x, y)) {
-                        field.setShape(s)
-                        sound.shapeSwitch(s.ordinal)
+                        field.setShape(sh)
+                        sound.shapeSwitch(sh.ordinal)
                         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        toast = "形态 · ${s.cn}"
-                        toastUntil = System.currentTimeMillis() + 900
                         return true
                     }
                 }
-                if (x < 250f * density && y < 70f * density) {
-                    android.util.Log.i("World", "cutscene triggered from HUD")
-                    field.triggerCutscene()
-                    toast = "过场 · 几何运动"
-                    toastUntil = System.currentTimeMillis() + 900
-                    return true
-                }
-                if (x < width * 0.5f) {
+                if (x < width * 0.46f && joyPointer < 0) {
+                    joyPointer = id
                     joyActive = true
-                    joyX = x; joyY = y
+                    joyX = x
+                    joyY = y
                     updateStick(x, y)
                 }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (joyActive) updateStick(x, y)
+                if (joyPointer >= 0) {
+                    val i = e.findPointerIndex(joyPointer)
+                    if (i >= 0) updateStick(e.getX(i), e.getY(i))
+                }
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                joyActive = false
-                inputX = 0.0
-                inputY = 0.0
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_UP -> {
+                val idx = e.actionIndex
+                val id = e.getPointerId(idx)
+                if (id == joyPointer || e.actionMasked != MotionEvent.ACTION_POINTER_UP) {
+                    joyPointer = -1
+                    joyActive = false
+                    inputX = 0.0
+                    inputY = 0.0
+                }
                 return true
             }
         }
@@ -661,7 +663,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     }
 
     private fun updateStick(tx: Float, ty: Float) {
-        val maxR = 46f * density
+        val maxR = 40f * density
         val dx = tx - joyOx
         val dy = ty - joyOy
         val len = hypot(dx, dy)
@@ -669,7 +671,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         val k = if (len > maxR) maxR / len else 1f
         joyX = joyOx + dx * k
         joyY = joyOy + dy * k
-        val dead = 0.16 * maxR
+        val dead = 0.10 * maxR
         val mag = ((len - dead) / (maxR - dead)).coerceIn(0.0, 1.0)
         inputX = (dx / len) * mag
         inputY = (dy / len) * mag

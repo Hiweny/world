@@ -30,6 +30,9 @@ class ShapeField(
     /** 形状不对被顶回来的次数，渲染层据此给反馈。 */
     var rejected: Int = 0
         private set
+    /** 能量不足被挡回来的次数。 */
+    var starved: Int = 0
+        private set
 
     var score: Int = 0
         private set
@@ -37,6 +40,11 @@ class ShapeField(
         private set
 
     val bursts = ArrayList<Burst>()
+
+    /** 三种形状各自的能量，嵌入要花掉一格。 */
+    val energy = intArrayOf(2, 2, 2)
+    private val absorbed = HashMap<Long, Double>()   // 线灵 id → 重新出现的时间
+    private var clock = 0.0
     var cutscene: Cutscene? = null
         private set
     val sockets = HashMap<Long, Socket?>()
@@ -87,21 +95,22 @@ class ShapeField(
         val sp = hypot(vx, vy)
         val dx = if (sp > 1.0) vx / sp else cos(heading)
         val dy = if (sp > 1.0) vy / sp else sin(heading)
-        vx += dx * 90.0
-        vy += dy * 90.0
+        vx += dx * 260.0
+        vy += dy * 260.0
     }
 
     fun update(dt: Double, ix: Double, iy: Double, realDt: Double = dt) {
         val step = dt.coerceIn(0.0, 0.05)
+        clock += realDt.coerceIn(0.0, 0.05)
         morph = (morph + step * 5.0).coerceAtMost(1.0)
 
-        val accel = 120.0
+        val accel = 300.0
         vx += ix * accel * step
         vy += iy * accel * step
-        val damp = Math.exp(-5.5 * step)
+        val damp = Math.exp(-6.2 * step)
         vx *= damp; vy *= damp
         val sp = hypot(vx, vy)
-        val cap = 62.0
+        val cap = 168.0
         if (sp > cap) { vx = vx / sp * cap; vy = vy / sp * cap }
         px += vx * step
         py += vy * step
@@ -113,6 +122,19 @@ class ShapeField(
             val d = hypot(px - s.x, py - s.y)
             if (d < s.r * 0.95) {
                 if (s.shape == shape) {
+                    if (energy[shape.ordinal] <= 0) {
+                        // 没能量：被顶回去，闪一下，但不消耗
+                        val nx = (px - s.x) / (d + 1e-6)
+                        val ny = (py - s.y) / (d + 1e-6)
+                        px = s.x + nx * (s.r * 1.6)
+                        py = s.y + ny * (s.r * 1.6)
+                        vx = nx * 40.0
+                        vy = ny * 40.0
+                        s.flash = 0.9
+                        starved++
+                        continue
+                    }
+                    energy[shape.ordinal]--
                     s.filled = true
                     s.flash = 1.0
                     fitted++
@@ -132,6 +154,11 @@ class ShapeField(
                     rejected++
                 }
             }
+        }
+
+        // 碰到线灵就吸收
+        for (sp in spiritsNear(px, py, 260.0)) {
+            if (hypot(px - sp.x, py - sp.y) < radius + 8.0) absorb(sp)
         }
 
         cutscene?.let {
@@ -184,6 +211,50 @@ class ShapeField(
         socketsByZone[k] = out
         return out
     }
+
+    /** 视野附近的线灵。位置按时间算，不保存状态。 */
+    fun spiritsNear(x: Double, y: Double, reach: Double = 900.0): List<Spirit> {
+        val out = ArrayList<Spirit>(16)
+        val z0x = Math.floor((x - reach) / FieldGeom.ZONE).toInt()
+        val z1x = Math.floor((x + reach) / FieldGeom.ZONE).toInt()
+        val z0y = Math.floor((y - reach) / FieldGeom.ZONE).toInt()
+        val z1y = Math.floor((y + reach) / FieldGeom.ZONE).toInt()
+        for (zy in z0y..z1y) for (zx in z0x..z1x) {
+            val geom = FieldGeom.of(zx, zy, seed, mutationOf(zx, zy))
+            if (geom.lines.isEmpty()) continue
+            for ((i, seg) in geom.lines.withIndex()) {
+                val per = 1 + ((hashOf(zx * 31 + i, zy, 7L) ushr 8) % 2).toInt()
+                for (k in 0 until per) {
+                    val hid = hashOf(zx * 97 + i * 7 + k, zy * 13, 13L)
+                    val id = hid
+                    val respawn = absorbed[id]
+                    if (respawn != null && clock < respawn) continue
+                    val phase = (hid ushr 20) and 0xFFFF
+                    val speed = 0.035 + (hid ushr 4 and 0xF) * 0.004
+                    val u = ((clock * speed + phase / 65536.0) % 1.0)
+                    val sx = seg.x0 + (seg.x1 - seg.x0) * u
+                    val sy = seg.y0 + (seg.y1 - seg.y0) * u
+                    if (sx < x - reach || sx > x + reach || sy < y - reach || sy > y + reach) continue
+                    val sh = SShape.entries[((hid ushr 36) % 3).toInt()]
+                    out.add(
+                        Spirit(id, sx, sy, sh, geom.main, u,
+                            Math.atan2(seg.y1 - seg.y0, seg.x1 - seg.x0))
+                    )
+                }
+            }
+        }
+        return out
+    }
+
+    /** 吸收一只线灵：加一格对应形状的能量，并让它 6 秒后重新出现。 */
+    fun absorb(s: Spirit, now: Double = clock) {
+        absorbed[s.id] = now + 6.0
+        val i = s.shape.ordinal
+        if (energy[i] < 5) energy[i]++
+        bursts.add(Burst(s.x, s.y, s.color, s.shape))
+    }
+
+    fun clockNow(): Double = clock
 
     private fun hashOf(zx: Int, zy: Int, salt: Long): Long {
         var h = seed xor (zx * 0x9E3779B97F4A7C15uL.toLong()) xor (zy * 0xC2B2AE3D27D4EB4FuL.toLong()) xor (salt * 0xD6E8FEB86659FD93uL.toLong())
