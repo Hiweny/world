@@ -49,7 +49,13 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell settings put secure immersive_mode_confirmations confirmed
             adb shell am start -W -n io.github.hiweny.world/world.app.MainActivity
-            sleep 14
+            sleep 6
+            adb exec-out screencap -p > shot-intro-1.png
+            sleep 1
+            adb exec-out screencap -p > shot-intro-2.png
+            sleep 1
+            adb exec-out screencap -p > shot-intro-3.png
+            sleep 8
             adb exec-out screencap -p > shot-01.png
             # 触发一次过场演出，并在演出中段连拍，确认几何运动真的在跑
             adb shell input tap 120 60
@@ -59,7 +65,7 @@ jobs:
             adb exec-out screencap -p > shot-cut-2.png
             sleep 2
             adb exec-out screencap -p > shot-cut-3.png
-            adb logcat -d | grep -i "cutscene triggered" | tail -2
+            adb logcat -d | grep -iE "World.*(touch|cutscene)" | tail -8
             adb shell input swipe 700 500 1100 400 400
             sleep 5
             adb exec-out screencap -p > shot-02.png

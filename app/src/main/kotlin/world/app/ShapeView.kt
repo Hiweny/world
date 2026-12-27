@@ -105,6 +105,8 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         val f = holder.surfaceFrame
         updateScale(f.width(), f.height())
         thread = Thread(this, "shape-field").also { it.start() }
+        // 开场演出：进入世界时先演一段几何运动
+        postDelayed({ field.triggerCutscene() }, 1200)
     }
 
     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = updateScale(w, hh)
@@ -433,7 +435,11 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     private fun drawHud(c: Canvas, w: Float, h: Float) {
         val pad = 20f * density
         fill.color = Color.argb(170, 0, 0, 0)
-        c.drawRoundRect(RectF(pad - 10f * density, pad - 12f * density, pad + 210f * density, pad + 44f * density), 10f * density, 10f * density, fill)
+        val panel = RectF(pad - 10f * density, pad - 12f * density, pad + 210f * density, pad + 44f * density)
+        c.drawRoundRect(panel, 10f * density, 10f * density, fill)
+        line.color = rgb(Palette.INK.toLong(), 28)
+        line.strokeWidth = 1f * density
+        c.drawRoundRect(panel, 10f * density, 10f * density, line)
         title.color = rgb(Palette.INK.toLong(), 225)
         title.textSize = 15f * density
         title.letterSpacing = 0.3f
@@ -546,6 +552,9 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val x = e.x
         val y = e.y
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            android.util.Log.i("World", "touch down at $x,$y")
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (dashRect.contains(x, y)) {
