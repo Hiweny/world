@@ -60,8 +60,8 @@ object PvRender {
         // 第二张：把镜头所在的块改写两次，看“走过就变样”是否读得出来
         val zx = Math.floor(camX / FieldGeom.ZONE).toInt()
         val zy = Math.floor(camY / FieldGeom.ZONE).toInt()
-        field.mutateAt(zx, zy)
-        field.mutateAt(zx, zy)
+        field.mutateAt(zx, zy, SShape.CIRCLE)
+        field.mutateAt(zx, zy, SShape.TRIANGLE)
         val img2 = BufferedImage(W, H, BufferedImage.TYPE_INT_RGB)
         val g2 = img2.createGraphics()
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)

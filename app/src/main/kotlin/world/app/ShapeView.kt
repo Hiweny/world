@@ -166,6 +166,13 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             field.update(dt * timeScale(), inputX, inputY, dt)
             if (field.fitted > beforeFit) {
                 geomCache.clear()
+                val s = field.shape
+                toast = when (s) {
+                    SShape.CIRCLE -> "圆 · 这片的长线转了 10°"
+                    SShape.SQUARE -> "方 · 这片多了一层色板"
+                    SShape.TRIANGLE -> "三角 · 母题多了一圈"
+                }
+                toastUntil = System.currentTimeMillis() + 1600
                 sound.fit(field.fitted)
                 performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             } else if (field.rejected > beforeReject) {

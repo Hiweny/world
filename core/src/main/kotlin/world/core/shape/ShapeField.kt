@@ -67,10 +67,10 @@ class ShapeField(
 
     fun mutationOf(zx: Int, zy: Int): Int = mutation[key(zx, zy)] ?: 0
 
-    /** 玩家嵌入后改写这一块的构筑。 */
-    fun mutateAt(zx: Int, zy: Int) {
+    /** 玩家嵌入后改写这一块的构筑，改什么由形状决定。 */
+    fun mutateAt(zx: Int, zy: Int, shape: SShape) {
         val k = key(zx, zy)
-        mutation[k] = (mutation[k] ?: 0) + 1
+        mutation[k] = Mut.add(mutation[k] ?: 0, shape)
         socketsByZone.remove(k xor 0x5DEECE66DL)
         sockets.remove(k)
     }
@@ -117,7 +117,7 @@ class ShapeField(
                     s.flash = 1.0
                     fitted++
                     score += 100
-                    mutateAt(cellOf(s.x), cellOf(s.y))
+                    mutateAt(cellOf(s.x), cellOf(s.y), s.shape)
                     bursts.add(Burst(s.x, s.y, s.color, s.shape))
                     cutscene = Cutscene(s.x, s.y, s.shape, s.color, zoneAt(s.x, s.y).kind)
                 } else {

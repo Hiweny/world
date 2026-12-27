@@ -31,6 +31,19 @@ class ZoneGeom(
     val fill: Long
 )
 
+/** 三种形状改写三件不同的事：圆改角度、方改色板、三角改母题。 */
+object Mut {
+    fun circle(m: Int) = m and 0xF
+    fun square(m: Int) = (m shr 4) and 0xF
+    fun triangle(m: Int) = (m shr 8) and 0xF
+    fun add(m: Int, s: SShape): Int = when (s) {
+        SShape.CIRCLE -> m + 1
+        SShape.SQUARE -> m + 16
+        SShape.TRIANGLE -> m + 256
+    }
+    fun any(m: Int) = m != 0
+}
+
 object FieldGeom {
     const val ZONE = 720.0
     const val MOD = 30.0
@@ -76,7 +89,7 @@ object FieldGeom {
         var fill = PALETTE[((hc ushr 17) % PALETTE.size).toInt()]
         if (fill == main) fill = PALETTE[((hc ushr 26) % PALETTE.size).toInt()]
         // 被玩家改写过的块换成暖色，一眼认得出来
-        if (mutate > 0) {
+        if (Mut.any(mutate)) {
             main = if (mutate % 2 == 0) Palette.PINK.toLong() else Palette.PEACH.toLong()
             fill = if (mutate % 2 == 0) Palette.PEACH.toLong() else Palette.PINK.toLong()
         }
@@ -89,14 +102,14 @@ object FieldGeom {
         val px = cx + ox
         val py = cy + oy
 
-        if (empty && mutate == 0) {
+        if (empty && !Mut.any(mutate)) {
             return ZoneGeom(0, emptyList(), emptyList(), emptyList(), emptyList(), main, fill)
         }
 
         // 角度：每格自己挑，互不平行，因此永远不会拼成网格；被嵌入过就转一个角度
-        val baseAngle = ((h ushr 24) % 12) * PI / 12.0 + 0.13 + mutate * PI / 12.0
+        val baseAngle = ((h ushr 24) % 12) * PI / 12.0 + 0.13 + Mut.circle(mutate) * PI / 18.0
         val kinds = intArrayOf(2, 3, 3, 4, 4, 5)
-        val lineCount = (kinds[((h ushr 32) % kinds.size).toInt()] * density).toInt() + mutate
+        val lineCount = (kinds[((h ushr 32) % kinds.size).toInt()] * density).toInt() + Mut.circle(mutate)
         val lines = ArrayList<Seg>(lineCount)
         for (k in 0 until lineCount) {
             val hk = hash(zx, zy, seed, 101L + k)
@@ -115,8 +128,9 @@ object FieldGeom {
         // 闭合图形：一格一个母题，大小按格子的分量
         val loops = ArrayList<DoubleArray>()
         val fills = ArrayList<DoubleArray>()
-        val r = ZONE * (0.09 + (h ushr 40) % 70 / 1000.0) * (1.0 + mutate * 0.25)
-        when (((h ushr 44) % 3).toInt()) {
+        val r = ZONE * (0.09 + (h ushr 40) % 70 / 1000.0) * (1.0 + Mut.triangle(mutate) * 0.22)
+        val motif = ((h ushr 44) % 3).toInt()
+        when (motif) {
             0 -> { loops.add(poly(px, py, 6, r, 0.0)); loops.add(poly(px, py, 6, r * 0.52, PI / 6)) ; fills.add(poly(px, py, 6, r * 0.24, 0.0)) }
             1 -> { loops.add(poly(px, py, 3, r, baseAngle)); loops.add(poly(px, py, 3, r * 0.58, baseAngle + PI)) ; fills.add(poly(px, py, 3, r * 0.22, baseAngle)) }
             else -> {
@@ -124,6 +138,11 @@ object FieldGeom {
                 loops.add(poly(px, py, 4, r * 0.55, baseAngle))
                 fills.add(poly(px, py, 4, r * 0.22, baseAngle + PI / 4))
             }
+        }
+        // 三角改写：每嵌一次多一圈同心的闭合线，母题越来越复杂
+        for (k in 1..Mut.triangle(mutate).coerceAtMost(3)) {
+            val n = if (motif == 1) 3 else if (motif == 0) 6 else 4
+            loops.add(poly(px, py, n, r * (1.0 + k * 0.30), baseAngle + k * PI / 12.0))
         }
 
         // 色板：一块，带厚度，贴着构筑的一侧
@@ -135,10 +154,17 @@ object FieldGeom {
         val w = ZONE * (0.13 + (hs ushr 20) % 90 / 1000.0)
         val hgt = w * (0.28 + (hs ushr 28) % 40 / 100.0)
         slabs.add(Slab(sx, sy, w, hgt, baseAngle, fill))
-        // 被嵌入过的块：多一块薄板，颜色更亮，看得见“我改过这里”
-        if (mutate > 0) {
-            slabs.add(Slab(sx - cos(sa) * w * 0.7, sy - sin(sa) * w * 0.7, w * 0.55, hgt * 0.7, baseAngle + PI / 3, main))
+        // 方改写：每嵌一次多一块板，叠成有层次的堆
+        for (k in 1..Mut.square(mutate).coerceAtMost(3)) {
+            slabs.add(
+                Slab(
+                    sx - cos(sa) * w * 0.55 * k, sy - sin(sa) * w * 0.55 * k,
+                    w * (1.0 - k * 0.18), hgt * (1.0 - k * 0.12),
+                    baseAngle + k * PI / 10.0, if (k % 2 == 0) main else fill
+                )
+            )
         }
+
 
         return ZoneGeom(((h ushr 48) % 3).toInt(), loops, fills, lines, slabs, main, fill)
     }
