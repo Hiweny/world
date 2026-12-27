@@ -106,10 +106,17 @@ object Gen {
             }
         }
 
-        // 规则核放在母题旁边，不在正中：玩家要绕着看
-        val coreAt = center + Vec2.fromAngle(rng.range(0.0, 2.0 * PI)) * rng.range(16.0, 26.0)
+        // 规则核放在节点密集处：保证它确实能影响周围几何，而不是空转
+        val coreAt = if (chunk.notes.size >= 3) {
+            val a = chunk.notes[0].anchor
+            val b = chunk.notes[1].anchor
+            val c = chunk.notes[2].anchor
+            Vec2((a.x + b.x + c.x) / 3.0, (a.y + b.y + c.y) / 3.0)
+        } else {
+            center
+        }
         chunk.cores.add(
-            Core(0, coreAt, RuleKind.entries[rng.nextInt(5)], radius = rng.range(20.0, 26.0))
+            Core(0, coreAt, RuleKind.entries[rng.nextInt(5)], radius = rng.range(24.0, 30.0))
         )
         return chunk
     }
