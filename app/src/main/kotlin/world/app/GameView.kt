@@ -3,160 +3,147 @@ package world.app
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import java.util.concurrent.ConcurrentLinkedQueue
-import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import world.core.Palette
-import world.core.optics.GameWorld
-import world.core.optics.LightColor
-import world.core.optics.Mirror
-import world.core.optics.NodeKind
-import world.core.optics.Vec2
-import world.core.optics.angleDistance
+import world.core.world.Chunk
+import world.core.world.Core
+import world.core.world.Note
+import world.core.world.RuleKind
+import world.core.world.Vec2
+import world.core.world.World
 
 /**
- * v0.2 的游戏窗口。
+ * 无限几何世界的窗口。
  *
- * 旧版是"观察格点"；这里是"转动真实镜面，接通真实光路"。
- * 所有光束直接来自 core 的求交结果，画面和判定不可能不一致。
+ * 没有关卡、没有目标列表。玩家只做三件事：
+ *   走  →  看世界自己在动
+ *   脉冲 → 把死掉的几何叫醒，并听见它
+ *   改写规则核 → 决定这一片是静的、呼吸的、巡行的、还是相互传导的
  */
 class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback, Runnable {
 
-    private val prefs = context.getSharedPreferences("world-save", Context.MODE_PRIVATE)
-    private var seed = prefs.getLong("seed", 20261227L)
-    private var domain = prefs.getInt("domain", 1).coerceIn(1, 9999)
-    private var carriedScore = prefs.getInt("score", 0)
-    private var bestScore = prefs.getInt("best", 0)
-    private var initialized = false
+    private val prefs = context.getSharedPreferences("line-world", Context.MODE_PRIVATE)
+    private val sound = Sound(context)
 
-    private var game = GameWorld.create(180.0, 90.0, seed, domain, carriedScore)
-    private var worldHeight = 90.0
-    private var worldWidth = 180.0
-
+    private var world = World(prefs.getLong("seed", 20261227L))
     private var thread: Thread? = null
     @Volatile private var running = false
     @Volatile private var paused = false
-    @Volatile private var speed = 1
     private val actions = ConcurrentLinkedQueue<Runnable>()
 
     private var lastNanos = 0L
-    private var visualTime = 0.0
     private var density = resources.displayMetrics.density
-    private var scale = 1f
-    private var offsetX = 0f
-    private var offsetY = 0f
+    private var viewScale = 1f
+    private var camX = 0.0
+    private var camY = 0.0
+    private val viewWidthUnits = 150.0
 
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private var inputX = 0.0
+    private var inputY = 0.0
+    private var joyActive = false
+    private var joyOriginX = 0f
+    private var joyOriginY = 0f
+    private var joyX = 0f
+    private var joyY = 0f
+
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+    private var moved = false
+    private var longPressFired = false
+    private var toast = ""
+    private var toastUntil = 0L
+    private var time = 0.0
+    private val trail = ArrayDeque<Vec2>()
+
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     }
-    private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
     }
     private val path = Path()
-
-    private var selected: Mirror? = null
-    private var dragging = false
-    private var dragChanged = false
-    private var downX = 0f
-    private var downY = 0f
-    private var lastTapTime = 0L
-    private var completionStarted = 0L
-    private var wasComplete = false
-
-    // 命中区域每帧按当前屏幕计算，不用固定像素猜位置
-    private var resetRect = RectF()
-    private var hintRect = RectF()
-    private var pauseRect = RectF()
-    private var freshRect = RectF()
+    private var pulseRect = RectF()
 
     init {
         holder.addCallback(this)
         isFocusable = true
-        keepScreenOn = true
+        val x = prefs.getFloat("px", 48f)
+        val y = prefs.getFloat("py", 48f)
+        world.restorePlayer(x.toDouble(), y.toDouble(), prefs.getFloat("pa", 0f).toDouble())
+        world.restoreCounters(prefs.getInt("awakened", 0), prefs.getInt("seeds", 6))
+        world.importOverrides(prefs.getString("rules", "") ?: "")
+        world.restorePlayer(x.toDouble(), y.toDouble(), prefs.getFloat("pa", 0f).toDouble())
+        camX = x.toDouble()
+        camY = y.toDouble()
     }
 
     fun resume() {
+        paused = false
         lastNanos = System.nanoTime()
+        sound.startAmbient()
     }
 
     fun pause() {
+        paused = true
+        sound.stopAmbient()
         save()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        val frame = holder.surfaceFrame
-        if (!initialized && frame.width() > 0 && frame.height() > 0) {
-            createForAspect(frame.width(), frame.height())
-            initialized = true
-        }
         running = true
         lastNanos = System.nanoTime()
-        thread = Thread(this, "world-game").also { it.start() }
+        val f = holder.surfaceFrame
+        updateScale(f.width(), f.height())
+        thread = Thread(this, "line-world").also { it.start() }
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        updateProjection(width, height)
+        updateScale(width, height)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         running = false
         thread?.interrupt()
-        try { thread?.join(700) } catch (_: InterruptedException) {}
+        try { thread?.join(600) } catch (_: InterruptedException) {}
         thread = null
         save()
     }
 
-    private fun createForAspect(w: Int, h: Int) {
-        worldHeight = 90.0
-        worldWidth = worldHeight * w.toDouble() / h.toDouble()
-        game = GameWorld.create(worldWidth, worldHeight, seed, domain, carriedScore)
-        updateProjection(w, h)
-    }
-
-    private fun updateProjection(w: Int, h: Int) {
+    private fun updateScale(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
-        scale = min(w / worldWidth, h / worldHeight).toFloat()
-        offsetX = (w - worldWidth * scale).toFloat() / 2f
-        offsetY = (h - worldHeight * scale).toFloat() / 2f
-        bgPaint.shader = LinearGradient(
-            0f, 0f, w.toFloat(), h.toFloat(),
-            Palette.BG_TOP, Palette.BG_BOTTOM, Shader.TileMode.CLAMP
-        )
+        viewScale = min(w / viewWidthUnits, h / (viewWidthUnits * h.toDouble() / w)).toFloat()
     }
 
-    private fun sx(x: Double) = (offsetX + x * scale).toFloat()
-    private fun sy(y: Double) = (offsetY + y * scale).toFloat()
-    private fun worldX(x: Float) = (x - offsetX) / scale
-    private fun worldY(y: Float) = (y - offsetY) / scale
-    private fun u(v: Double) = (v * scale).toFloat()
+    private fun sx(x: Double) = (width / 2.0 + (x - camX) * viewScale).toFloat()
+    private fun sy(y: Double) = (height / 2.0 + (y - camY) * viewScale).toFloat()
+    private fun u(v: Double) = (v * viewScale).toFloat()
 
-    private fun color(rgb: Long, alpha: Int = 255): Int {
-        val c = rgb.toInt()
-        return Color.argb(alpha.coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
+    private fun rgb(c: Long, a: Int = 255): Int {
+        val v = c.toInt()
+        return Color.argb(a.coerceIn(0, 255), (v ushr 16) and 0xFF, (v ushr 8) and 0xFF, v and 0xFF)
     }
-    private fun color(c: LightColor, alpha: Int = 255) = color(c.rgb, alpha)
 
     override fun run() {
         while (running) {
@@ -164,438 +151,343 @@ class GameView(context: Context) : SurfaceView(context), SurfaceHolder.Callback,
             var dt = (now - lastNanos) / 1_000_000_000.0
             lastNanos = now
             if (dt < 0.0) dt = 0.0
-            if (dt > 0.08) dt = 0.08
-            visualTime += dt
+            if (dt > 0.05) dt = 0.05
+            time += dt
 
             while (true) actions.poll()?.run() ?: break
-            if (!paused) game.update(dt * speed)
 
-            if (game.isComplete && !wasComplete) {
-                completionStarted = now
-                performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                bestScore = max(bestScore, game.score)
-                save()
+            if (!paused) {
+                world.update(dt, inputX, inputY)
+                sound.flush(world)
+                // 镜头带一点滞后，世界比玩家"重"
+                camX += (world.playerX - camX) * min(1.0, dt * 4.2)
+                camY += (world.playerY - camY) * min(1.0, dt * 4.2)
+                if (world.playerVX * world.playerVX + world.playerVY * world.playerVY > 4.0) {
+                    trail.addLast(Vec2(world.playerX, world.playerY))
+                    while (trail.size > 22) trail.removeFirst()
+                }
             }
-            wasComplete = game.isComplete
 
             val canvas = holder.lockCanvas() ?: continue
-            try { renderFrame(canvas) } finally { holder.unlockCanvasAndPost(canvas) }
+            try { render(canvas) } finally { holder.unlockCanvasAndPost(canvas) }
             try { Thread.sleep(8) } catch (_: InterruptedException) { return }
         }
     }
 
-    private fun renderFrame(c: Canvas) {
+    // ---------------------------------------------------------------- 渲染
+
+    private fun render(c: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        if (bgPaint.shader == null) updateProjection(width, height)
-        c.drawRect(0f, 0f, w, h, bgPaint)
+        c.drawColor(Color.BLACK)
 
-        drawBackground(c)
-        drawBeams(c)
-        drawMirrors(c)
-        drawEmitters(c)
-        drawCores(c)
-        drawHud(c)
-        if (game.isComplete) drawCompletion(c)
+        val pcx = Math.floor(camX / Chunk.SIZE).toInt()
+        val pcy = Math.floor(camY / Chunk.SIZE).toInt()
+
+        drawLayer(c, pcx, pcy, parallax = 0.86, alphaScale = 0.5, widthScale = 1f)
+        drawLayer(c, pcx, pcy, parallax = 1.0, alphaScale = 1.55, widthScale = 1.35f)
+        drawNotes(c, pcx, pcy)
+        drawCores(c, pcx, pcy)
+        drawWaves(c)
+        drawPlayer(c)
+        drawHud(c, w, h)
     }
 
-    // ---------------------------------------------------------------- 背景
-
-    private fun drawBackground(c: Canvas) {
-        // 连续斜线，不画点阵；很淡，只负责空间纹理
-        line.color = color(Palette.GRID.toLong(), 12)
-        line.strokeWidth = 0.65f * density
-        var x = -worldHeight
-        while (x < worldWidth + worldHeight) {
-            c.drawLine(sx(x), sy(0.0), sx(x - worldHeight * 0.6), sy(worldHeight), line)
-            x += 13.0
-        }
-
-        val centerX = worldWidth * 0.55
-        val centerY = worldHeight * 0.50
-        val orbitColor = color(Palette.INDIGO.toLong(), 20)
-        line.color = orbitColor
-        line.strokeWidth = 0.8f * density
-        for (r in doubleArrayOf(28.0, 41.0, 61.0)) {
-            c.drawCircle(sx(centerX), sy(centerY), u(r), line)
-        }
-
-        // 缓慢转动的背景三角，让画面有呼吸但不干扰光路
-        val a = visualTime * 0.018
-        path.reset()
-        for (k in 0..3) {
-            val angle = a + k * 2.0 * PI / 3.0
-            val px = sx(centerX + cos(angle) * 47.0)
-            val py = sy(centerY + sin(angle) * 47.0)
-            if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
-        }
-        path.close()
-        line.color = color(Palette.ROSE.toLong(), 9)
-        c.drawPath(path, line)
-    }
-
-    // ---------------------------------------------------------------- 光束
-
-    private fun drawBeams(c: Canvas) {
-        val beams = game.trace().beams
-        beams.forEachIndexed { index, beam ->
-            val ax = sx(beam.from.x); val ay = sy(beam.from.y)
-            val bx = sx(beam.to.x); val by = sy(beam.to.y)
-            val alpha = (225 * beam.energy).toInt().coerceIn(80, 235)
-
-            line.color = color(beam.color, 12)
-            line.strokeWidth = 13f * density
-            c.drawLine(ax, ay, bx, by, line)
-            line.color = color(beam.color, 35)
-            line.strokeWidth = 4.5f * density
-            c.drawLine(ax, ay, bx, by, line)
-            line.color = color(beam.color, alpha)
-            line.strokeWidth = 1.25f * density
-            c.drawLine(ax, ay, bx, by, line)
-
-            // 光子沿真实光线奔跑，方向与速度立即可读
-            if (beam.length > 4.0) {
-                val count = min(4, (beam.length / 14).toInt() + 1)
-                for (k in 0 until count) {
-                    val t = (visualTime * 0.48 + index * 0.137 + k.toDouble() / count) % 1.0
-                    val pos = beam.from + (beam.to - beam.from) * t
-                    fill.color = color(beam.color, 22)
-                    c.drawCircle(sx(pos.x), sy(pos.y), 4.2f * density, fill)
-                    fill.color = color(beam.color, 220)
-                    c.drawCircle(sx(pos.x), sy(pos.y), 1.15f * density, fill)
+    private fun drawLayer(c: Canvas, pcx: Int, pcy: Int, parallax: Double, alphaScale: Double, widthScale: Float) {
+        val shiftX = camX * (1.0 - parallax)
+        val shiftY = camY * (1.0 - parallax)
+        for (dy in -2..2) for (dx in -2..2) {
+            val chunk = world.chunk(pcx + dx, pcy + dy)
+            for (poly in chunk.polys) {
+                path.reset()
+                var i = 0
+                while (i + 1 < poly.points.size) {
+                    val px = ((width / 2.0 + (poly.points[i] + shiftX - camX) * viewScale)).toFloat()
+                    val py = ((height / 2.0 + (poly.points[i + 1] + shiftY - camY) * viewScale)).toFloat()
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    i += 2
                 }
+                path.close()
+                fillPaint.color = rgb(poly.rgb, (poly.alpha * alphaScale).toInt().coerceAtMost(46))
+                c.drawPath(path, fillPaint)
+            }
+            for (seg in chunk.segs) {
+                val ax = (width / 2.0 + (seg.ax + shiftX - camX) * viewScale).toFloat()
+                val ay = (height / 2.0 + (seg.ay + shiftY - camY) * viewScale).toFloat()
+                val bx = (width / 2.0 + (seg.bx + shiftX - camX) * viewScale).toFloat()
+                val by = (height / 2.0 + (seg.by + shiftY - camY) * viewScale).toFloat()
+                if (max(abs(ax - bx), abs(ay - by)) < 0.4f) continue
+                linePaint.color = rgb(seg.rgb, (seg.alpha * alphaScale).toInt().coerceAtMost(235))
+                linePaint.strokeWidth = max(0.55f, seg.width * widthScale * density * 0.62f)
+                c.drawLine(ax, ay, bx, by, linePaint)
             }
         }
     }
 
-    // ---------------------------------------------------------------- 镜面
-
-    private fun drawMirrors(c: Canvas) {
-        for (m in game.mirrors) {
-            val isSelected = selected?.id == m.id
-            val aligned = m.isAligned()
-            val base = if (aligned) Palette.JADE.toLong() else Palette.INK.toLong()
-
-            if (m.kind == NodeKind.PRISM) drawPrism(c, m, isSelected)
-            else {
-                line.color = color(base, if (isSelected) 35 else 18)
-                line.strokeWidth = 12f * density
-                c.drawLine(sx(m.a.x), sy(m.a.y), sx(m.b.x), sy(m.b.y), line)
-                line.color = color(base, 90)
-                line.strokeWidth = 4f * density
-                c.drawLine(sx(m.a.x), sy(m.a.y), sx(m.b.x), sy(m.b.y), line)
-                line.color = color(base, 245)
-                line.strokeWidth = 1.6f * density
-                c.drawLine(sx(m.a.x), sy(m.a.y), sx(m.b.x), sy(m.b.y), line)
-            }
-
-            fill.color = color(base, 240)
-            c.drawCircle(sx(m.a.x), sy(m.a.y), 1.6f * density, fill)
-            c.drawCircle(sx(m.b.x), sy(m.b.y), 1.6f * density, fill)
-
-            val normal = Vec2.fromAngle(m.angle + PI / 2)
-            line.color = color(Palette.JADE.toLong(), if (aligned) 210 else 90)
-            line.strokeWidth = 0.9f * density
-            c.drawLine(
-                sx(m.center.x), sy(m.center.y),
-                sx(m.center.x + normal.x * 2.2), sy(m.center.y + normal.y * 2.2), line
-            )
-
-            if (isSelected) {
-                val rr = u(5.2)
-                val rect = RectF(sx(m.center.x) - rr, sy(m.center.y) - rr, sx(m.center.x) + rr, sy(m.center.y) + rr)
-                line.color = color(Palette.GOLD.toLong(), 160)
-                line.strokeWidth = 1.1f * density
-                c.drawArc(rect, -65f, 130f, false, line)
-                fill.color = color(Palette.GOLD.toLong(), 230)
-                c.drawCircle(sx(m.center.x), sy(m.center.y), 1.7f * density, fill)
-            }
+    private fun drawNotes(c: Canvas, pcx: Int, pcy: Int) {
+        for (dy in -2..2) for (dx in -2..2) {
+            val chunk = world.chunk(pcx + dx, pcy + dy)
+            for (note in chunk.notes) drawNote(c, chunk, note)
         }
     }
 
-    private fun drawPrism(c: Canvas, m: Mirror, selected: Boolean) {
-        val r = m.length * 0.43
+    private fun drawNote(c: Canvas, chunk: Chunk, note: Note) {
+        val pos = note.position
+        val angle = note.drawAngle
+        val dir = Vec2.fromAngle(angle)
+        val perp = Vec2(-dir.y, dir.x)
+        val halfLen = note.length * 0.5 * note.scale
+        val halfTh = note.thickness * 0.5
+        val a = pos - dir * halfLen
+        val b = pos + dir * halfLen
+        val alpha = if (note.awake) 232 else 62
+
+        if (note.awake && note.glow > 0.02) {
+            linePaint.color = rgb(note.rgb, (95 * note.glow).toInt())
+            linePaint.strokeWidth = u(3.4)
+            c.drawLine(sx(a.x), sy(a.y), sx(b.x), sy(b.y), linePaint)
+        }
+
         path.reset()
-        for (k in 0..3) {
-            val a = m.angle + k * 2.0 * PI / 3.0
-            val x = sx(m.center.x + cos(a) * r)
-            val y = sy(m.center.y + sin(a) * r)
-            if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
+        path.moveTo(sx(a.x + perp.x * halfTh), sy(a.y + perp.y * halfTh))
+        path.lineTo(sx(b.x + perp.x * halfTh), sy(b.y + perp.y * halfTh))
+        path.lineTo(sx(b.x - perp.x * halfTh), sy(b.y - perp.y * halfTh))
+        path.lineTo(sx(a.x - perp.x * halfTh), sy(a.y - perp.y * halfTh))
         path.close()
-        fill.color = color(Palette.ROSE.toLong(), if (selected) 38 else 18)
-        c.drawPath(path, fill)
-        line.color = color(Palette.ROSE.toLong(), if (selected) 245 else 180)
-        line.strokeWidth = 1.5f * density
-        c.drawPath(path, line)
-        line.color = color(Palette.INK.toLong(), 235)
-        line.strokeWidth = 1.8f * density
-        c.drawLine(sx(m.a.x), sy(m.a.y), sx(m.b.x), sy(m.b.y), line)
-        fill.color = color(Palette.ROSE.toLong(), 245)
-        c.drawCircle(sx(m.center.x), sy(m.center.y), 2.1f * density, fill)
+        fillPaint.color = rgb(note.rgb, alpha)
+        c.drawPath(path, fillPaint)
+
+        linePaint.color = rgb(Palette.INK.toLong(), if (note.awake) 85 else 20)
+        linePaint.strokeWidth = 0.9f
+        c.drawLine(sx(a.x), sy(a.y), sx(b.x), sy(b.y), linePaint)
     }
 
-    // ---------------------------------------------------------------- 光源与星核
-
-    private fun drawEmitters(c: Canvas) {
-        for (e in game.emitters) {
-            val x = sx(e.position.x); val y = sy(e.position.y)
-            val glow = RadialGradient(
-                x, y, u(5.4),
-                intArrayOf(color(e.color, 45), color(e.color, 0)),
-                null, Shader.TileMode.CLAMP
-            )
-            fill.shader = glow
-            c.drawCircle(x, y, u(5.4), fill)
-            fill.shader = null
-
-            line.color = color(e.color, 200)
-            line.strokeWidth = 1.4f * density
-            c.drawCircle(x, y, u(2.4), line)
-            fill.color = color(e.color, 255)
-            c.drawCircle(x, y, 2.7f * density, fill)
-
-            val a = atan2(e.direction.y, e.direction.x)
-            val rect = RectF(x - u(3.4), y - u(3.4), x + u(3.4), y + u(3.4))
-            line.color = color(e.color, 230)
-            c.drawArc(rect, Math.toDegrees(a).toFloat() - 24f, 48f, false, line)
-        }
-    }
-
-    private fun drawCores(c: Canvas) {
-        for (core in game.cores) {
-            val x = sx(core.position.x); val y = sy(core.position.y)
-            val pulse = 1.0 + sin(visualTime * 2.4 + core.id) * 0.06
-            val glowRadius = u(core.radius * (2.1 + core.charge * 0.7))
-            val glow = RadialGradient(
-                x, y, glowRadius,
-                intArrayOf(color(core.color, (24 + core.charge * 65).toInt()), color(core.color, 0)),
-                null, Shader.TileMode.CLAMP
-            )
-            fill.shader = glow
-            c.drawCircle(x, y, glowRadius, fill)
-            fill.shader = null
-
-            line.strokeWidth = 1.25f * density
-            line.color = color(core.color, 150)
-            c.drawCircle(x, y, u(core.radius * pulse), line)
-            line.color = color(core.color, 100)
-            c.drawCircle(x, y, u(core.radius * 0.55), line)
-
-            // 充能弧是明确的目标反馈，不是装饰
-            if (core.charge > 0.001) {
-                val rr = u(core.radius)
-                line.color = color(core.color, 255)
-                line.strokeWidth = 2.6f * density
-                c.drawArc(RectF(x - rr, y - rr, x + rr, y + rr), -90f, (360 * core.charge).toFloat(), false, line)
-            }
-
-            fill.color = color(core.color, 235)
-            c.drawCircle(x, y, (2.2f + core.charge.toFloat() * 2.4f) * density, fill)
-
-            val rotation = visualTime * 0.12 + core.id * 0.4
-            line.strokeWidth = 0.8f * density
-            line.color = color(core.color, 75)
-            for (k in 0 until 6) {
-                val a = rotation + k * PI / 3.0
-                c.drawLine(
-                    sx(core.position.x + cos(a) * (core.radius + 0.9)),
-                    sy(core.position.y + sin(a) * (core.radius + 0.9)),
-                    sx(core.position.x + cos(a) * (core.radius + 1.7)),
-                    sy(core.position.y + sin(a) * (core.radius + 1.7)), line
-                )
+    private fun drawCores(c: Canvas, pcx: Int, pcy: Int) {
+        for (dy in -2..2) for (dx in -2..2) {
+            val chunk = world.chunk(pcx + dx, pcy + dy)
+            for (core in chunk.cores) {
+                val x = sx(core.at.x)
+                val y = sy(core.at.y)
+                val r = u(2.3)
+                path.reset()
+                path.moveTo(x, y - r)
+                path.lineTo(x + r, y)
+                path.lineTo(x, y + r)
+                path.lineTo(x - r, y)
+                path.close()
+                linePaint.color = rgb(core.rule.rgb, (150 + core.flash * 105).toInt())
+                linePaint.strokeWidth = 1.4f * density
+                c.drawPath(path, linePaint)
+                if (core.flash > 0.05) {
+                    linePaint.color = rgb(core.rule.rgb, (55 * core.flash).toInt())
+                    linePaint.strokeWidth = 1f
+                    c.drawCircle(x, y, u(core.radius), linePaint)
+                }
+                textPaint.color = rgb(core.rule.rgb, 140)
+                textPaint.textSize = 9f * density
+                textPaint.textAlign = Paint.Align.CENTER
+                c.drawText(core.rule.cn, x, y + u(5.6), textPaint)
+                textPaint.textAlign = Paint.Align.LEFT
             }
         }
     }
 
-    // ---------------------------------------------------------------- HUD
-
-    private fun drawHud(c: Canvas) {
-        val pad = 22f * density
-        title.color = color(Palette.INK.toLong(), 235)
-        title.textSize = 18f * density
-        title.letterSpacing = 0.28f
-        c.drawText("WORLD", pad, pad + 13f * density, title)
-
-        text.letterSpacing = 0.04f
-        text.textSize = 10f * density
-        text.color = color(Palette.MUTED.toLong(), 190)
-        c.drawText("第 ${"%02d".format(game.domain)} 域  /  光路共振", pad, pad + 34f * density, text)
-        text.color = color(Palette.MUTED.toLong(), 120)
-        c.drawText("转动镜面，让光抵达所有星核", pad, pad + 51f * density, text)
-
-        val btnSize = 10f * density
-        text.textSize = btnSize
-        val right = width - pad
-        val y = pad + 10f * density
-        val pauseLabel = if (paused) "继续" else "暂停"
-        val pauseW = text.measureText(pauseLabel) + 18f * density
-        pauseRect = RectF(right - pauseW, pad - 8f * density, right, pad + 20f * density)
-        text.color = color(Palette.INK.toLong(), 185)
-        c.drawText(pauseLabel, pauseRect.left + 9f * density, y, text)
-
-        val hintLabel = "校准 −140"
-        val hintW = text.measureText(hintLabel) + 18f * density
-        hintRect = RectF(pauseRect.left - 12f * density - hintW, pauseRect.top, pauseRect.left - 12f * density, pauseRect.bottom)
-        text.color = color(Palette.GOLD.toLong(), 185)
-        c.drawText(hintLabel, hintRect.left + 9f * density, y, text)
-
-        val resetLabel = "重置"
-        val resetW = text.measureText(resetLabel) + 18f * density
-        resetRect = RectF(hintRect.left - 12f * density - resetW, pauseRect.top, hintRect.left - 12f * density, pauseRect.bottom)
-        text.color = color(Palette.MUTED.toLong(), 160)
-        c.drawText(resetLabel, resetRect.left + 9f * density, y, text)
-
-        // 第二行：分数、进度、操作计数
-        text.textAlign = Paint.Align.RIGHT
-        text.color = color(Palette.INK.toLong(), 175)
-        c.drawText("分数 ${game.score}   ·   星核 ${game.litCount}/${game.cores.size}", right, pad + 34f * density, text)
-        text.color = color(Palette.MUTED.toLong(), 105)
-        c.drawText("最佳 $bestScore   ·   步数 ${game.moves}", right, pad + 51f * density, text)
-        text.textAlign = Paint.Align.LEFT
-
-        val footer = when {
-            game.isComplete -> "世界仍在生长"
-            selected != null && selected?.kind == NodeKind.PRISM -> "棱镜：反射保留颜色，穿透改变颜色"
-            selected != null -> "拖动旋转 · 轻触 +7.5° · 接近正确角度会磁吸"
-            game.domain >= 3 -> "先找光在哪里断掉，再转动那一段前面的镜子"
-            else -> "拖动镜面旋转 · 轻触微调 · 点「校准」可修复一片"
+    private fun drawWaves(c: Canvas) {
+        for (wave in world.waves) {
+            linePaint.color = rgb(Palette.ROSE.toLong(), (130 * wave.energy).toInt().coerceIn(10, 150))
+            linePaint.strokeWidth = 1.2f * density
+            c.drawCircle(sx(wave.x), sy(wave.y), u(wave.radius), linePaint)
+            linePaint.color = rgb(Palette.ROSE.toLong(), (34 * wave.energy).toInt())
+            linePaint.strokeWidth = 6f * density
+            c.drawCircle(sx(wave.x), sy(wave.y), u(wave.radius), linePaint)
         }
-        text.textSize = 10f * density
-        text.color = color(Palette.MUTED.toLong(), 110)
-        c.drawText(footer, pad, height - pad, text)
     }
 
-    private fun drawCompletion(c: Canvas) {
-        val age = (System.nanoTime() - completionStarted) / 1_000_000_000.0
-        val reveal = (age / 0.45).coerceIn(0.0, 1.0).toFloat()
-
-        // 每颗星核向外长出一圈几何波纹
-        for (core in game.cores) {
-            for (k in 0 until 3) {
-                val t = ((age * 0.45 + k / 3.0) % 1.0)
-                line.color = color(core.color, ((1.0 - t) * 75).toInt())
-                line.strokeWidth = 1f * density
-                c.drawCircle(sx(core.position.x), sy(core.position.y), u(core.radius + t * 13.0), line)
-            }
+    private fun drawPlayer(c: Canvas) {
+        // 拖尾：让"移动"这件事有速度感
+        var i = 0
+        for (p in trail) {
+            val k = i.toDouble() / max(1, trail.size)
+            fillPaint.color = rgb(Palette.INK.toLong(), (38 * k).toInt())
+            c.drawCircle(sx(p.x), sy(p.y), (1.6 * k).toFloat() * density, fillPaint)
+            i++
         }
 
-        val centerX = width / 2f
-        val centerY = height / 2f
-        val panelW = 290f * density
-        val panelH = 126f * density
-        fill.color = Color.argb((185 * reveal).toInt(), 7, 12, 20)
-        c.drawRoundRect(centerX - panelW / 2, centerY - panelH / 2, centerX + panelW / 2, centerY + panelH / 2, 18f * density, 18f * density, fill)
-        line.color = color(Palette.INK.toLong(), (55 * reveal).toInt())
-        line.strokeWidth = 0.8f * density
-        c.drawRoundRect(centerX - panelW / 2, centerY - panelH / 2, centerX + panelW / 2, centerY + panelH / 2, 18f * density, 18f * density, line)
+        val x = sx(world.playerX)
+        val y = sy(world.playerY)
+        linePaint.color = rgb(Palette.INK.toLong(), 60)
+        linePaint.strokeWidth = 1f * density
+        c.drawArc(RectF(x - u(4.4), y - u(4.4), x + u(4.4), y + u(4.4)), 200f, 140f, false, linePaint)
 
-        text.textAlign = Paint.Align.CENTER
-        title.textAlign = Paint.Align.CENTER
-        title.letterSpacing = 0.12f
-        title.textSize = 23f * density
-        title.color = color(Palette.INK.toLong(), (240 * reveal).toInt())
-        c.drawText("第 ${"%02d".format(game.domain)} 域 · 已点亮", centerX, centerY - 25f * density, title)
-        text.textSize = 12f * density
-        text.color = color(Palette.GOLD.toLong(), (230 * reveal).toInt())
-        c.drawText("+ ${game.lastDomainScore}", centerX, centerY + 4f * density, text)
-        text.textSize = 10f * density
-        text.color = color(Palette.MUTED.toLong(), (170 * reveal).toInt())
-        c.drawText("轻触任意处，让世界继续生长", centerX, centerY + 37f * density, text)
-        text.textAlign = Paint.Align.LEFT
-        title.textAlign = Paint.Align.LEFT
+        val dir = Vec2.fromAngle(world.playerAngle)
+        val perp = Vec2(-dir.y, dir.x)
+        val tip = Vec2(world.playerX, world.playerY) + dir * 4.6
+        val back = Vec2(world.playerX, world.playerY) - dir * 1.6
+        path.reset()
+        path.moveTo(sx(tip.x), sy(tip.y))
+        path.lineTo(sx(back.x + perp.x * 1.5), sy(back.y + perp.y * 1.5))
+        path.lineTo(sx(back.x - perp.x * 1.5), sy(back.y - perp.y * 1.5))
+        path.close()
+        fillPaint.color = rgb(Palette.INK.toLong(), 246)
+        c.drawPath(path, fillPaint)
+        fillPaint.color = rgb(Palette.ROSE.toLong(), 255)
+        c.drawCircle(x, y, 2.4f * density, fillPaint)
     }
 
-    // ---------------------------------------------------------------- 触控
+    private fun drawHud(c: Canvas, w: Float, h: Float) {
+        val pad = 20f * density
+        titlePaint.color = rgb(Palette.INK.toLong(), 230)
+        titlePaint.textSize = 17f * density
+        titlePaint.letterSpacing = 0.3f
+        c.drawText("WORLD", pad, pad + 14f * density, titlePaint)
+
+        textPaint.textSize = 10f * density
+        textPaint.color = rgb(Palette.INK.toLong(), 120)
+        c.drawText("叫醒 ${world.awakened}    光种 ${world.seeds}", pad, pad + 34f * density, textPaint)
+
+        textPaint.color = rgb(Palette.INK.toLong(), 72)
+        c.drawText("拖动移动 · 轻触脉冲 · 点规则核改写律法 · 长按种下新核", pad, h - pad, textPaint)
+
+        // 脉冲按钮
+        val cx = w - 62f * density
+        val cy = h - 62f * density
+        pulseRect = RectF(cx - 34f * density, cy - 34f * density, cx + 34f * density, cy + 34f * density)
+        linePaint.color = rgb(Palette.INK.toLong(), 55)
+        linePaint.strokeWidth = 1.2f * density
+        c.drawCircle(cx, cy, 26f * density, linePaint)
+        linePaint.color = rgb(Palette.ROSE.toLong(), 200)
+        c.drawCircle(cx, cy, 13f * density, linePaint)
+        fillPaint.color = rgb(Palette.ROSE.toLong(), 235)
+        c.drawCircle(cx, cy, 3.2f * density, fillPaint)
+
+        // 摇杆
+        if (joyActive) {
+            linePaint.color = rgb(Palette.INK.toLong(), 40)
+            linePaint.strokeWidth = 1f * density
+            c.drawCircle(joyOriginX, joyOriginY, 26f * density, linePaint)
+            c.drawCircle(joyX, joyY, 9f * density, linePaint)
+        }
+
+        if (toast.isNotEmpty() && System.currentTimeMillis() < toastUntil) {
+            textPaint.textSize = 12f * density
+            textPaint.color = rgb(Palette.GOLD.toLong(), 235)
+            textPaint.textAlign = Paint.Align.CENTER
+            c.drawText(toast, w / 2f, h * 0.30f, textPaint)
+            textPaint.textAlign = Paint.Align.LEFT
+        }
+    }
+
+    // ---------------------------------------------------------------- 输入
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        val x = e.x; val y = e.y
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = x; downY = y
-                if (game.isComplete) return true
-                when {
-                    resetRect.contains(x, y) -> { actions.add(Runnable { game.reset(); selected = null }); return true }
-                    hintRect.contains(x, y) -> {
-                        actions.add(Runnable {
-                            selected = game.calibrateOne()
-                        })
-                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                        return true
-                    }
-                    pauseRect.contains(x, y) -> { paused = !paused; return true }
+                downX = e.x; downY = e.y; downAt = System.currentTimeMillis(); moved = false; longPressFired = false
+                if (pulseRect.contains(e.x, e.y)) {
+                    doPulse()
+                    return true
                 }
-                val point = Vec2(worldX(x).toDouble(), worldY(y).toDouble())
-                selected = game.nearestMirror(point, 7.0)
-                dragging = selected != null
-                dragChanged = false
+                joyActive = true
+                joyOriginX = e.x; joyOriginY = e.y
+                joyX = e.x; joyY = e.y
+                postDelayed(longPress, 520)
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                val m = selected
-                if (dragging && m != null && !paused) {
-                    if (maxOf(kotlin.math.abs(x - downX), kotlin.math.abs(y - downY)) > 5f * density) {
-                        dragChanged = true
-                    }
-                    if (dragChanged) {
-                        val wx = worldX(x).toDouble(); val wy = worldY(y).toDouble()
-                        val angle = atan2(wy - m.center.y, wx - m.center.x)
-                        val id = m.id
-                        actions.add(Runnable { game.setMirrorAngle(id, angle, countMove = false) })
-                    }
+                val dx = e.x - downX
+                val dy = e.y - downY
+                if (hypot(dx, dy) > 12f * density) moved = true
+                if (joyActive) {
+                    val maxR = 46f * density
+                    val len = hypot(dx, dy)
+                    val k = if (len > maxR) maxR / len else 1f
+                    joyX = downX + dx * k
+                    joyY = downY + dy * k
+                    inputX = (dx * k / maxR).toDouble()
+                    inputY = (dy * k / maxR).toDouble()
                 }
                 return true
             }
 
             MotionEvent.ACTION_UP -> {
-                if (game.isComplete) {
-                    actions.add(Runnable { advanceDomain() })
-                    return true
-                }
-                val m = selected
-                if (m != null) {
-                    val id = m.id
-                    if (dragChanged) {
-                        actions.add(Runnable { game.commitMove() })
-                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    } else {
-                        val now = System.currentTimeMillis()
-                        val step = if (now - lastTapTime < 320) -1 else 1
-                        lastTapTime = now
-                        actions.add(Runnable { game.rotateMirror(id, step) })
-                        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    }
-                }
-                dragging = false
+                removeCallbacks(longPress)
+                joyActive = false
+                inputX = 0.0
+                inputY = 0.0
+                val quick = System.currentTimeMillis() - downAt < 260 && !moved && !longPressFired
+                if (quick) tapAt(e.x, e.y)
                 return true
             }
 
-            MotionEvent.ACTION_CANCEL -> { dragging = false; return true }
+            MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(longPress)
+                joyActive = false
+                inputX = 0.0
+                inputY = 0.0
+                return true
+            }
         }
-        return super.onTouchEvent(e)
+        return true
     }
 
-    private fun advanceDomain() {
-        val next = game.nextDomain()
-        seed = next.baseSeed
-        domain = next.domain
-        carriedScore = next.score
-        game = next
-        selected = null
-        wasComplete = false
-        save()
-        performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+    private val longPress = Runnable {
+        if (moved) return@Runnable
+        longPressFired = true
+        val core = world.plant(RuleKind.BREATHE)
+        if (core != null) {
+            showToast("种下一枚规则核 · 呼吸")
+            performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        } else {
+            showToast("光种不足：先用脉冲叫醒几何")
+            performHapticFeedback(HapticFeedbackConstants.REJECT)
+        }
     }
+
+    private fun tapAt(x: Float, y: Float) {
+        val wx = camX + (x - width / 2.0) / viewScale
+        val wy = camY + (y - height / 2.0) / viewScale
+        val hit = world.coreNear(wx, wy, 6.5)
+        if (hit != null) {
+            val (chunk, core) = hit
+            val next = core.rule.next()
+            world.setCoreRule(chunk, core, next)
+            showToast("律法改为 · ${next.cn}")
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            sound.pulse()
+        } else {
+            doPulse()
+        }
+    }
+
+    private fun doPulse() {
+        world.pulse()
+        sound.pulse()
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    private fun showToast(text: String) {
+        toast = text
+        toastUntil = System.currentTimeMillis() + 1600
+    }
+
+    // ---------------------------------------------------------------- 存档
 
     private fun save() {
-        bestScore = max(bestScore, game.score)
         prefs.edit()
-            .putLong("seed", game.baseSeed)
-            .putInt("domain", game.domain)
-            .putInt("score", game.score)
-            .putInt("best", bestScore)
+            .putLong("seed", world.seed)
+            .putFloat("px", world.playerX.toFloat())
+            .putFloat("py", world.playerY.toFloat())
+            .putFloat("pa", world.playerAngle.toFloat())
+            .putInt("awakened", world.awakened)
+            .putInt("seeds", world.seeds)
+            .putString("rules", world.exportOverrides())
             .apply()
+    }
+
+    override fun onDetachedFromWindow() {
+        sound.release()
+        super.onDetachedFromWindow()
     }
 }
