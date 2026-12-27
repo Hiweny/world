@@ -30,7 +30,7 @@ object Gen {
         val rng = Hr(hash2(cx, cy, seed))
         val regime = (hash2(cx / 3, cy / 3, seed * 31 + 7) ushr 8).toInt().let { (it % 97 + 97) % 97 }
         val accent = ACCENTS[((cx * 7 + cy * 13) % ACCENTS.size + ACCENTS.size) % ACCENTS.size]
-        val style = regime % 5
+        val style = ((cx * 2 + cy * 3 + regime) % 5 + 5) % 5
 
         // 一块只有一个主母题：大形状、留大黑，构图才立得住
         val center = Vec2(
