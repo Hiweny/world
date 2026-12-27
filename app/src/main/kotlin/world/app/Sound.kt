@@ -36,6 +36,8 @@ class Sound(context: Context) {
     private var lastToneAt = 0L
     private var budget = 0
 
+    fun ambient() = startAmbient()
+
     fun startAmbient() {
         if (ambientStream == 0) {
             ambientStream = pool.play(ambientId, 0.34f, 0.34f, 0, -1, 1f)

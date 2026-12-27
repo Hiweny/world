@@ -48,21 +48,7 @@ object Gen {
         )
         motif(chunk, style, center, rng.range(1.15, 1.45), accent, rng)
 
-        // 全局长线：由世界坐标直接决定，所以相邻区块的线会在边界处自然接上，
-        // 世界看起来是一整片连续的线场，而不是一格一格的岛。
-        for (k in 0 until 2) {
-            val baseY = k * Chunk.SIZE / 2.0 + ((cx * 17 + k * 29) % 11) * 1.7
-            val slope = 0.06 * (((cx + k) % 5) - 2)
-            var prev = Vec2(chunk.originX - 6, baseY + slope * (chunk.originX - 6 - chunk.originX))
-            var xStep = chunk.originX - 6
-            while (xStep < chunk.originX + Chunk.SIZE + 6) {
-                xStep += 12.0
-                val ny = baseY + slope * (xStep - chunk.originX) + kotlin.math.sin(xStep * 0.02 + k) * 1.2
-                val next = Vec2(xStep, ny)
-                chunk.line(prev, next, Palette.INK.toLong(), 12)
-                prev = next
-            }
-        }
+        // 不再铺满屏的随机长线：世界靠构图说话，不靠划痕
 
         // 一块里再放一个小母题，错开位置：密度上来，但黑仍然占大头
         val smallCenter = Vec2(
@@ -103,6 +89,19 @@ object Gen {
                     prev = pt
                     k++
                 }
+            }
+        }
+
+        // 三枚锚点：分布在母题外围，玩家要绕着走才能全部点亮
+        if (chunk.notes.size >= 3) {
+            for (k in 0 until 3) {
+                val base = chunk.notes[k].anchor
+                val a = k * 2.0 * PI / 3.0 + rng.range(-0.3, 0.3)
+                chunk.nodes.add(Node(base + Vec2.fromAngle(a) * rng.range(5.0, 9.0), radius = 7.0))
+            }
+        } else {
+            for (k in 0 until 3) {
+                chunk.nodes.add(Node(center + Vec2.fromAngle(k * 2.0 * PI / 3.0) * 18.0))
             }
         }
 

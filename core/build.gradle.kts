@@ -28,6 +28,15 @@ tasks.register<JavaExec>("frames") {
     args = listOf(layout.buildDirectory.dir("frames").get().asFile.absolutePath)
 }
 
+tasks.register<JavaExec>("pv") {
+    group = "verification"
+    description = "Render the shape-field promo frames to build/pv"
+    mainClass.set("world.core.tools.PvRender")
+    classpath = sourceSets["main"].runtimeClasspath
+    systemProperty("java.awt.headless", "true")
+    args = listOf(layout.buildDirectory.dir("pv").get().asFile.absolutePath)
+}
+
 tasks.test {
     useJUnit()
     testLogging {

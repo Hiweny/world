@@ -102,12 +102,21 @@ class Core(
     var flash: Double = 0.0
 }
 
+/** 区域锚点：一个区块里三枚，全部被几何的活性充满，这一块就算"点亮"。 */
+class Node(val at: Vec2, val radius: Double = 7.0) {
+    var charge: Double = 0.0
+    var lit: Boolean = false
+}
+
 /** 一块世界切片。生成一次，之后就一直在那里跑。 */
 class Chunk(val cx: Int, val cy: Int) {
     val segs = ArrayList<Seg>(48)
     val polys = ArrayList<Poly>(6)
     val notes = ArrayList<Note>(24)
     val cores = ArrayList<Core>(3)
+    val nodes = ArrayList<Node>(3)
+    var activated: Boolean = false
+    var activationGlow: Double = 0.0
 
     val originX: Double get() = cx * SIZE.toDouble()
     val originY: Double get() = cy * SIZE.toDouble()

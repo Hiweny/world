@@ -48,6 +48,11 @@ class World(val seed: Long = 20261227L) {
     var planted = 0
         private set
 
+    var activatedChunks = 0
+        private set
+    var score = 0
+        private set
+
     /** 每帧被点亮的声音事件（位置 + 音高），由客户端负责发声。 */
     val chimes = ArrayList<Chime>()
 
@@ -59,7 +64,24 @@ class World(val seed: Long = 20261227L) {
 
     fun chunk(cx: Int, cy: Int): Chunk {
         val key = chunkKey(cx, cy)
-        return chunks.getOrPut(key) { Gen.build(cx, cy, seed).also { applyOverrides(it) } }
+        val existing = chunks[key]
+        if (existing != null) return existing
+        val built = Gen.build(cx, cy, seed)
+        applyOverrides(built)
+        chunks[key] = built
+        // 走远了就丢掉旧块，否则长时间游玩一定 OOM
+        if (chunks.size > MAX_CHUNKS) {
+            val pcx = Math.floor(playerX / Chunk.SIZE).toInt()
+            val pcy = Math.floor(playerY / Chunk.SIZE).toInt()
+            val it = chunks.entries.iterator()
+            while (it.hasNext() && chunks.size > MAX_CHUNKS - 8) {
+                val e = it.next()
+                val cx0 = (e.key shr 32).toInt()
+                val cy0 = e.key.toInt()
+                if (Math.abs(cx0 - pcx) > 3 || Math.abs(cy0 - pcy) > 3) it.remove()
+            }
+        }
+        return built
     }
 
     private fun chunkKey(cx: Int, cy: Int): Long =
@@ -169,6 +191,31 @@ class World(val seed: Long = 20261227L) {
             }
             for (core in chunk.cores) {
                 core.flash = max(0.0, core.flash - step * 1.3)
+            }
+
+            // 锚点：附近醒着的几何越多，充能越快；全部点亮 → 区块激活
+            chunk.activationGlow = max(0.0, chunk.activationGlow - step * 0.8)
+            if (!chunk.activated) {
+                for (node in chunk.nodes) {
+                    var near = 0
+                    for (note in chunk.notes) {
+                        if (note.awake && note.anchor.distanceTo(node.at) < node.radius * 3.2) near++
+                    }
+                    val target = min(1.0, near / 3.0)
+                    node.charge = if (target > node.charge) {
+                        min(1.0, node.charge + step * (0.35 + target * 0.5))
+                    } else {
+                        max(0.0, node.charge - step * 0.12)
+                    }
+                    node.lit = node.charge >= 0.999
+                }
+                if (chunk.nodes.size >= 3 && chunk.nodes.all { it.lit }) {
+                    chunk.activated = true
+                    chunk.activationGlow = 1.0
+                    activatedChunks++
+                    score += 120
+                    chimes.add(Chime(chunk.originX + Chunk.SIZE / 2.0, chunk.originY + Chunk.SIZE / 2.0, 0, 1.0))
+                }
             }
         }
 
@@ -336,5 +383,10 @@ class World(val seed: Long = 20261227L) {
             overrides[entry.substring(0, idx)] = RuleKind.fromName(entry.substring(idx + 1))
         }
         chunks.clear()
+    }
+
+    companion object {
+        /** 同时保留的区块上限，超出就按距离淘汰，防止长时间游玩 OOM。 */
+        const val MAX_CHUNKS = 96
     }
 }
