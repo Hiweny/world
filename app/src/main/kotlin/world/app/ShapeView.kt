@@ -24,6 +24,7 @@ import world.core.Palette
 import world.core.shape.SShape
 import world.core.shape.ShapeField
 import world.core.shape.FieldGeom
+import world.core.shape.Mut
 import world.core.shape.Seg
 import world.core.shape.Socket
 import world.core.shape.ZoneGeom
@@ -166,6 +167,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             val beforeFit = field.fitted
             val beforeReject = field.rejected
             val beforeStarve = field.starved
+            val beforeNeed = field.needSolid
             val beforeEnergy = field.energy.sum()
             field.update(dt * timeScale(), inputX, inputY, dt)
             if (field.fitted > beforeFit) {
@@ -182,6 +184,11 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             } else if (field.rejected > beforeReject) {
                 sound.reject()
                 performHapticFeedback(HapticFeedbackConstants.REJECT)
+            }
+            if (field.needSolid > beforeNeed) {
+                sound.reject()
+                toast = "这里要立体形态 · 上推升维"
+                toastUntil = System.currentTimeMillis() + 1500
             }
             if (field.starved > beforeStarve) {
                 sound.reject()
@@ -245,6 +252,25 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 poly.close()
                 fill.color = rgb(z.fill, 34)
                 c.drawPath(poly, fill)
+            }
+            val solidLevel = Mut.solid(field.mutationOf(zx, zy))
+            if (solidLevel > 0) {
+                // 整块长成体：母题先压一层侧壁，再画顶面
+                for (l in z.loops) {
+                    val poly = Path()
+                    poly.moveTo(sx(l[0]), sy(l[1]))
+                    var i = 2
+                    while (i < l.size) { poly.lineTo(sx(l[i]), sy(l[i + 1])); i += 2 }
+                    poly.close()
+                    c.save()
+                    c.translate(0f, vv(26.0))
+                    fill.color = rgb(z.fill, 55)
+                    c.drawPath(poly, fill)
+                    line.color = rgb(z.main, 80)
+                    line.strokeWidth = 1.1f * density
+                    c.drawPath(poly, line)
+                    c.restore()
+                }
             }
             for (l in z.loops) {
                 val poly = Path()
@@ -372,6 +398,23 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     }
 
     private fun drawSocket(c: Canvas, s: Socket) {
+        if (s.threeD) {
+            val px = sx(s.x); val py = sy(s.y); val rr = u(s.r)
+            line.color = rgb(Palette.PINK.toLong(), if (s.filled) 120 else 210)
+            line.strokeWidth = 1.8f * density
+            c.drawCircle(px, py, rr, line)
+            line.color = rgb(Palette.PINK.toLong(), 120)
+            line.strokeWidth = 1.1f * density
+            c.drawCircle(px, py, rr * 1.5f, line)
+            // 中间一个极小的立方记号：说明“这里要立体”
+            val q = rr * 0.42f
+            val top = Path()
+            top.moveTo(px, py - q * 1.5f); top.lineTo(px + q, py - q * 0.9f)
+            top.lineTo(px, py - q * 0.3f); top.lineTo(px - q, py - q * 0.9f); top.close()
+            fill.color = rgb(Palette.PINK.toLong(), 200)
+            c.drawPath(top, fill)
+            return
+        }
         // 别压到控件上：右侧技能栏与左下摇杆范围内不画
         val px = sx(s.x); val py = sy(s.y)
         val r = u(s.r) * 1.9f

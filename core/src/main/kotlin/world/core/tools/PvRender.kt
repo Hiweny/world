@@ -13,6 +13,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import world.core.Palette
 import world.core.shape.FieldGeom
+import world.core.shape.Mut
 import world.core.shape.ShapeField
 import world.core.shape.SShape
 import world.core.shape.ZoneGeom
@@ -105,6 +106,22 @@ object PvRender {
                 poly.closePath()
                 g.color = rgb(z.fill, 34)
                 g.fill(poly)
+            }
+            val solidLevel = Mut.solid(field.mutationOf(zx, zy))
+            if (solidLevel > 0) {
+                for (l in z.loops) {
+                    val poly = Path2D.Float()
+                    poly.moveTo(sx(l[0]), sy(l[1]))
+                    var i = 2
+                    while (i < l.size) { poly.lineTo(sx(l[i]), sy(l[i + 1])); i += 2 }
+                    poly.closePath()
+                    val side = java.awt.geom.AffineTransform.getTranslateInstance(0.0, vv(26.0).toDouble())
+                    g.color = rgb(z.fill, 55)
+                    g.fill(side.createTransformedShape(poly))
+                    g.color = rgb(z.main, 80)
+                    g.stroke = BasicStroke(1.1f)
+                    g.draw(side.createTransformedShape(poly))
+                }
             }
             for (l in z.loops) {
                 val poly = Path2D.Float()

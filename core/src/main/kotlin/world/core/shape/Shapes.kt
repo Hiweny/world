@@ -63,6 +63,9 @@ class Socket(
     var flash: Double = 0.0
     /** 凹槽朝向：让缺口看起来是被“切”在线上的。 */
     var angle: Double = 0.0
+
+    /** 三维凹槽：只有升维之后才进得去。 */
+    var threeD: Boolean = false
 }
 
 /** 嵌进去时炸开的一圈几何。 */

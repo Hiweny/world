@@ -33,6 +33,9 @@ class ShapeField(
     /** 形状不对被顶回来的次数，渲染层据此给反馈。 */
     var rejected: Int = 0
         private set
+    /** 撞到三维凹槽但还没升维的次数。 */
+    var needSolid: Int = 0
+        private set
     /** 能量不足被挡回来的次数。 */
     var starved: Int = 0
         private set
@@ -162,6 +165,16 @@ class ShapeField(
             if (s.filled) continue
             val d = hypot(px - s.x, py - s.y)
             if (d < s.r * 0.95) {
+                val dimensionOk = if (s.threeD) solid else !solid
+                if (!dimensionOk) {
+                    needSolid++
+                    val nx = (px - s.x) / (d + 1e-6)
+                    val ny = (py - s.y) / (d + 1e-6)
+                    px = s.x + nx * (s.r * 1.6)
+                    py = s.y + ny * (s.r * 1.6)
+                    s.flash = 0.9
+                    continue
+                }
                 if (solid || s.shape == shape) {
                     if (energy[s.shape.ordinal] <= 0 || energy.sum() < fitCost()) {
                         // 没能量：被顶回去，闪一下，但不消耗
@@ -181,6 +194,10 @@ class ShapeField(
                     fitted++
                     score += 100
                     mutateAt(cellOf(s.x), cellOf(s.y), s.shape)
+                    if (s.threeD) {
+                        val kk = key(cellOf(s.x), cellOf(s.y))
+                        mutation[kk] = Mut.addSolid(mutation[kk] ?: 0)
+                    }
                     bursts.add(Burst(s.x, s.y, s.color, s.shape))
                     cutscene = Cutscene(s.x, s.y, s.shape, s.color, zoneAt(s.x, s.y).kind)
                 } else {
@@ -248,6 +265,13 @@ class ShapeField(
             val s = SShape.entries[((h ushr 25) % 3).toInt()]
             val sock = Socket(x, y, s, 21.0, geom.main)
             out.add(sock)
+        }
+        // 三维凹槽：开在母题中心，只有升维之后进得去
+        val h3 = hashOf(zx, zy, 3L)
+        if (geom.motifR > 0.0 && (h3 ushr 6) % 2 == 0L) {
+            val sx3 = Socket(geom.motifX, geom.motifY, SShape.CIRCLE, geom.motifR * 0.42, geom.main)
+            sx3.threeD = true
+            out.add(sx3)
         }
         socketsByZone[k] = out
         return out

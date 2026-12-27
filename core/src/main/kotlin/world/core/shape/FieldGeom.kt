@@ -20,6 +20,10 @@ class Slab(val x: Double, val y: Double, val w: Double, val h: Double, val angle
  */
 class ZoneGeom(
     val kind: Int,
+    /** 母题中心与半径，用来放三维凹槽。 */
+    val motifX: Double,
+    val motifY: Double,
+    val motifR: Double,
     /** 闭合折线（x,y 交替）。 */
     val loops: List<DoubleArray>,
     /** 闭合实心块。 */
@@ -41,6 +45,8 @@ object Mut {
         SShape.SQUARE -> m + 16
         SShape.TRIANGLE -> m + 256
     }
+    fun solid(m: Int) = (m shr 16) and 0xF
+    fun addSolid(m: Int): Int = m + 65536
     fun any(m: Int) = m != 0
 }
 
@@ -117,7 +123,7 @@ object FieldGeom {
         val py = cy + oy
 
         if (empty && !Mut.any(mutate)) {
-            return ZoneGeom(0, emptyList(), emptyList(), emptyList(), emptyList(), main, fill)
+            return ZoneGeom(0, 0.0, 0.0, 0.0, emptyList(), emptyList(), emptyList(), emptyList(), main, fill)
         }
 
         // 角度：每格自己挑，互不平行，因此永远不会拼成网格；被嵌入过就转一个角度
@@ -181,6 +187,6 @@ object FieldGeom {
         }
 
 
-        return ZoneGeom(((h ushr 48) % 3).toInt(), loops, fills, lines, slabs, main, fill)
+        return ZoneGeom(((h ushr 48) % 3).toInt(), px, py, r, loops, fills, lines, slabs, main, fill)
     }
 }
