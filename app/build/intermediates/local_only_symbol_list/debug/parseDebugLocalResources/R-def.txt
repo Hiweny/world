@@ -1,0 +1,22 @@
+R_DEF: Internal format may change without notice
+local
+color world_bg
+drawable click
+drawable drag
+drawable flick
+drawable hit_fx
+drawable hold
+mipmap ic_launcher
+raw ambient
+raw click
+raw drag
+raw flick
+raw pulse
+raw tone_0
+raw tone_1
+raw tone_2
+raw tone_3
+raw tone_4
+raw tone_5
+string app_name
+style AppTheme

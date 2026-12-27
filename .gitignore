@@ -10,4 +10,4 @@
 local.properties
 *.hprof
 core/build/
-app/build/
+app/build/research/

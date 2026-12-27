@@ -1,0 +1,106 @@
+[
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_tone_2.wav.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/tone_2.wav"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/drawable-nodpi_flick.png.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/drawable-nodpi/flick.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_tone_4.wav.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/tone_4.wav"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/mipmap-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_tone_0.wav.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/tone_0.wav"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/mipmap-xhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/drawable-nodpi_drag.png.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/drawable-nodpi/drag.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_pulse.wav.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/pulse.wav"
+    },
+    {
+        "merged": "world.app-debug-4:/mipmap-mdpi_ic_launcher.png.flat",
+        "source": "world.app-main-6:/mipmap-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_ambient.wav.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/ambient.wav"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/drawable-nodpi_click.png.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/drawable-nodpi/click.png"
+    },
+    {
+        "merged": "world.app-debug-4:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "world.app-main-6:/mipmap-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "world.app-debug-4:/mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "world.app-main-6:/mipmap-xhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/mipmap-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_tone_3.wav.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/tone_3.wav"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_tone_1.wav.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/tone_1.wav"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/drawable-nodpi_hit_fx.png.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/drawable-nodpi/hit_fx.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_click.ogg.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/click.ogg"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_tone_5.wav.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/tone_5.wav"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_drag.ogg.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/drag.ogg"
+    },
+    {
+        "merged": "world.app-debug-4:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "world.app-main-6:/mipmap-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "world.app-debug-4:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "world.app-main-6:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/mipmap-mdpi_ic_launcher.png.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/mipmap-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/drawable-nodpi_hold.png.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/drawable-nodpi/hold.png"
+    },
+    {
+        "merged": "/home/user/.gradle/daemon/8.7/world.app-debug-4:/raw_flick.ogg.flat",
+        "source": "/home/user/.gradle/daemon/8.7/world.app-main-6:/raw/flick.ogg"
+    }
+]

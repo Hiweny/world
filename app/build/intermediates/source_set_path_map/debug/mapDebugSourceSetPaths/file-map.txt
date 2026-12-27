@@ -1,0 +1,7 @@
+world.app-pngs-0 /home/user/Doubao/chats/38462257047147522/world/app/build/generated/res/pngs/debug
+world.app-resValues-1 /home/user/Doubao/chats/38462257047147522/world/app/build/generated/res/resValues/debug
+world.app-packageDebugResources-2 /home/user/Doubao/chats/38462257047147522/world/app/build/intermediates/incremental/debug/packageDebugResources/merged.dir
+world.app-packageDebugResources-3 /home/user/Doubao/chats/38462257047147522/world/app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
+world.app-debug-4 /home/user/Doubao/chats/38462257047147522/world/app/build/intermediates/merged_res/debug/mergeDebugResources
+world.app-debug-5 /home/user/Doubao/chats/38462257047147522/world/app/src/debug/res
+world.app-main-6 /home/user/Doubao/chats/38462257047147522/world/app/src/main/res
