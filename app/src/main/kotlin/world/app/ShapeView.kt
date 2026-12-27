@@ -209,8 +209,8 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         for (zy in zy0..zy1) for (zx in zx0..zx1) {
             val z = geom(zx, zy)
             drawSlabs(c, z)
-            drawSegs(c, z.seams, z.main, 46, 1.0f)
-            drawSegs(c, z.lines, z.main, 92, 1.3f)
+            drawSegs(c, z.seams, z.main, 34, 1.0f)
+            drawSegs(c, z.lines, z.main, (88 + breath(zx, zy) * 10).toInt(), 1.3f)
             drawSegs(c, z.sub, z.main, 48, 1.0f)
             drawSegs(c, z.accents, z.main, 130, 1.9f)
         }
@@ -232,6 +232,12 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         drawPlayer(c)
         field.cutscene?.let { drawCutscene(c, it) }
         drawHud(c, w, h)
+    }
+
+    /** 整个域缓慢呼吸，幅度很小，只是让画面不死。 */
+    private fun breath(zx: Int, zy: Int): Double {
+        val phase = ((zx * 73856093) xor (zy * 19349663)).toDouble() * 0.001
+        return sin(time * 0.6 + phase)
     }
 
     private fun geom(zx: Int, zy: Int): ZoneGeom {
@@ -419,6 +425,13 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         text.textSize = 10f * density
         text.color = rgb(Palette.INK.toLong(), 120)
         c.drawText("嵌入 ${field.fitted}    分数 ${field.score}", pad, pad + 32f * density, text)
+
+        // 控件底衬：极淡的黑，只为了让按钮和世界分开
+        fill.color = Color.argb(120, 0, 0, 0)
+        c.drawRoundRect(
+            RectF(w - 96f * density, h - 322f * density, w, h), 26f * density, 26f * density, fill
+        )
+        c.drawCircle(88f * density, h - 108f * density, 66f * density, fill)
 
         // 左：摇杆（固定基座，四向对称）
         joyOx = 88f * density
