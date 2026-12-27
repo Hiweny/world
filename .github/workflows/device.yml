@@ -55,7 +55,7 @@ jobs:
             adb exec-out screencap -p > shot-intro-2.png
             sleep 1
             adb exec-out screencap -p > shot-intro-3.png
-            sleep 8
+            sleep 12
             adb exec-out screencap -p > shot-01.png
             # 触发一次过场演出，并在演出中段连拍，确认几何运动真的在跑
             adb shell input tap 120 60

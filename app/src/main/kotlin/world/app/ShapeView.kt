@@ -152,7 +152,7 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             if (dt > 0.05) dt = 0.05
             time += dt
 
-            field.update(dt * timeScale(), inputX, inputY)
+            field.update(dt * timeScale(), inputX, inputY, dt)
             val cs = field.cutscene
             push = cs?.zoom ?: 1.0
             val tx = cs?.x ?: field.px
@@ -354,9 +354,9 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         }
 
         // 2. 直线从缺口扫出去
-        for (k in 0 until 12) {
-            val a = k * Math.PI / 6.0 + p * 0.35
-            val len = u(p * 260.0)
+        for (k in 0 until 8) {
+            val a = k * Math.PI / 4.0 + p * 0.35
+            val len = u(p * 130.0)
             line.color = rgb(cs.color, (fade * 150).toInt())
             line.strokeWidth = 1.5f * density
             c.drawLine(cx, cy, cx + (cos(a) * len).toFloat(), cy + (sin(a) * len * ISO).toFloat(), line)

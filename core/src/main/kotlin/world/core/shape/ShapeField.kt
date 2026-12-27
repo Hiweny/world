@@ -73,7 +73,7 @@ class ShapeField(
         vy += dy * 90.0
     }
 
-    fun update(dt: Double, ix: Double, iy: Double) {
+    fun update(dt: Double, ix: Double, iy: Double, realDt: Double = dt) {
         val step = dt.coerceIn(0.0, 0.05)
         morph = (morph + step * 5.0).coerceAtMost(1.0)
 
@@ -115,7 +115,7 @@ class ShapeField(
         }
 
         cutscene?.let {
-            it.update(step)
+            it.update(realDt.coerceIn(0.0, 0.05))
             if (!it.alive) cutscene = null
         }
 
