@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.hiweny.world"
         minSdk = 24
         targetSdk = 34
-        versionCode = 25
-        versionName = "0.16.0"
+        versionCode = 26
+        versionName = "0.17.0"
     }
 
     buildTypes {

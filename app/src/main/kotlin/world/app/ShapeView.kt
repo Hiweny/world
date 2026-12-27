@@ -192,6 +192,9 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 sound.pulse()
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             }
+            val spd = hypot(field.vx.toDouble(), field.vy.toDouble())
+            spin += spd / 120.0 * dt * 3.0
+            if (spin > 1000.0) spin -= 1000.0
             val cs = field.cutscene
             push = cs?.zoom ?: 1.0
             val tx = cs?.x ?: field.px
@@ -399,12 +402,25 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         }
     }
 
-    /** 在指定位置画当前形态：平面是轮廓，立体是有面有影的块。 */
+    private var spin = 0.0
+
+    /** 在指定位置画当前形态：平面是色块，立体是有面有影的块。 */
     private fun drawFormation(c: Canvas, cx: Float, cy: Float, r: Float) {
         if (!field.solid) {
-            line.color = rgb(Palette.PINK.toLong(), 235)
-            line.strokeWidth = 1.8f * density
-            c.drawPath(shapePathScreen(cx, cy, r, field.shape), line)
+            val p = shapePathScreen(cx, cy - r * 0.12f, r, field.shape, Math.toRadians(0.0))
+            fill.color = rgb(Palette.PINK.toLong(), 246)
+            c.drawPath(p, fill)
+            line.color = rgb(Palette.INK.toLong(), 190)
+            line.strokeWidth = 1.4f * density
+            c.drawPath(p, line)
+            // 底部一条暗边，像一块有厚度的牌子
+            line.color = rgb(Palette.PINK.toLong(), 90)
+            line.strokeWidth = 3.5f * density
+            val under = shapePathScreen(cx, cy - r * 0.12f + r * 0.30f, r, field.shape, 0.0)
+            c.save()
+            c.clipPath(under)
+            c.drawPath(under, line)
+            c.restore()
             return
         }
         when (field.shape) {
@@ -465,7 +481,21 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
 
     private fun drawPlayer(c: Canvas) {
         if (field.solid) {
-            drawFormation(c, sx(field.px), sy(field.py), u(field.radius * 1.25))
+            val px = sx(field.px)
+            val py = sy(field.py)
+            val r = u(field.radius * 1.35)
+            // 落地阴影：跟人分开一点，才读得出“浮着”
+            fill.color = Color.argb(70, 0, 0, 0)
+            c.drawOval(px - r * 0.9f, py + r * 0.95f, px + r * 0.9f, py + r * 1.35f, fill)
+            line.color = rgb(Palette.INK.toLong(), 26)
+            line.strokeWidth = 1f * density
+            c.drawOval(px - r * 0.9f, py + r * 0.95f, px + r * 0.9f, py + r * 1.35f, line)
+
+            // 翻滚：速度越快转得越快
+            c.save()
+            c.rotate((spin * 57.2958).toFloat(), px, py)
+            drawFormation(c, px, py - r * 0.15f, r)
+            c.restore()
             return
         }
         val r = field.radius
