@@ -91,7 +91,43 @@ object FieldGeom {
             )
     }
 
-    fun of(zx: Int, zy: Int, seed: Long, mutate: Int = 0, bias: Double = 0.0, time: Double = 0.0): ZoneGeom {
+    /** 把一条直线按区的性质揉成折线：0 弧、1 直角、2 折线。 */
+    private fun deform(seg: Seg, kind: Int): List<Seg> {
+        val dx = seg.x1 - seg.x0
+        val dy = seg.y1 - seg.y0
+        val len = kotlin.math.hypot(dx, dy)
+        if (len < 1.0) return emptyList()
+        val ux = dx / len
+        val uy = dy / len
+        val nx = -uy
+        val ny = ux
+        val steps = 14
+        val amp = 26.0
+        val out = ArrayList<Seg>(steps)
+        var px = seg.x0
+        var py = seg.y0
+        for (i in 1..steps) {
+            val t1 = i.toDouble() / steps
+            val t0 = (i - 1).toDouble() / steps
+            val w1 = when (kind) {
+                0 -> sin(t1 * PI) * amp
+                1 -> if ((t1 * 6).toInt() % 2 == 0) 0.0 else amp
+                else -> ((t1 * 5) % 1.0 - 0.5) * amp * 2
+            }
+            val w0 = when (kind) {
+                0 -> sin(t0 * PI) * amp
+                1 -> if ((t0 * 6).toInt() % 2 == 0) 0.0 else amp
+                else -> ((t0 * 5) % 1.0 - 0.5) * amp * 2
+            }
+            val x1 = seg.x0 + dx * t1 + nx * w1
+            val y1 = seg.y0 + dy * t1 + ny * w1
+            out.add(Seg(px, py, x1, y1))
+            px = x1; py = y1
+        }
+        return out
+    }
+
+    fun of(zx: Int, zy: Int, seed: Long, mutate: Int = 0, bias: Double = 0.0, time: Double = 0.0, distKind: Int = -1): ZoneGeom {
         // 大区：每 3×3 块共享一套疏密，避免整张图一个样；有的区干脆是空地
         val dx = Math.floorDiv(zx, 3)
         val dy = Math.floorDiv(zy, 3)
@@ -203,6 +239,14 @@ object FieldGeom {
             )
         }
 
+
+        // 成区之后，区里的线会按区的性质走形：圆带弧、方带直角、三角带折
+        if (distKind >= 0 && distKind < 3) {
+            val shaped = ArrayList<Seg>(lines.size * 10)
+            for (seg in lines) shaped.addAll(deform(seg, distKind))
+            lines.clear()
+            lines.addAll(shaped)
+        }
 
         return ZoneGeom(((h ushr 48) % 3).toInt(), px, py, r, loops, fills, lines, slabs, main, fill)
     }

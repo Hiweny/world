@@ -78,7 +78,13 @@ class ShapeField(
     fun zoneAt(x: Double, y: Double): ZoneGeom {
         val zx = Math.floor(x / FieldGeom.ZONE).toInt()
         val zy = Math.floor(y / FieldGeom.ZONE).toInt()
-        return FieldGeom.of(zx, zy, seed, mutationOf(zx, zy), biasOf(zx, zy))
+        val dx = Math.floorDiv(zx, 3)
+        val dy = Math.floorDiv(zy, 3)
+        val (cnt, dom) = districtState(dx, dy)
+        return FieldGeom.of(
+            zx, zy, seed, mutationOf(zx, zy), biasOf(zx, zy), clock,
+            if (cnt >= 3) dom else -1
+        )
     }
 
     /** 邻块被改写过，会把角度往自己这边带一点；改写刚发生时有“余波”，随时间衰减。 */
@@ -322,7 +328,7 @@ class ShapeField(
         val z0y = Math.floor((y - reach) / FieldGeom.ZONE).toInt()
         val z1y = Math.floor((y + reach) / FieldGeom.ZONE).toInt()
         for (zy in z0y..z1y) for (zx in z0x..z1x) {
-            val geom = FieldGeom.of(zx, zy, seed, mutationOf(zx, zy), biasOf(zx, zy))
+            val geom = FieldGeom.of(zx, zy, seed, mutationOf(zx, zy), biasOf(zx, zy), clock)
             if (geom.lines.isEmpty()) continue
             // 被改写过的块：线灵会绕着母题转（记忆）
             val mut = mutationOf(zx, zy)

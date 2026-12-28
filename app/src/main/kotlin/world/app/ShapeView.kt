@@ -408,7 +408,11 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
         val tick = ((field.clockNow() * 0.8).toInt()) + ((bias * 16).toInt() shl 20)
         val ck = k xor (tick.toLong() shl 8)
         geomCache[ck]?.let { return it }
-        val g = FieldGeom.of(zx, zy, field.seed, field.mutationOf(zx, zy), bias, field.clockNow())
+        val (cnt, dom) = field.districtState(Math.floorDiv(zx, 3), Math.floorDiv(zy, 3))
+        val g = FieldGeom.of(
+            zx, zy, field.seed, field.mutationOf(zx, zy), bias, field.clockNow(),
+            if (cnt >= 3) dom else -1
+        )
         if (geomCache.size > 260) geomCache.clear()
         geomCache[ck] = g
         return g
