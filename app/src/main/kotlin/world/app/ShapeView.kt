@@ -533,12 +533,15 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             SShape.CIRCLE -> { // 球
                 val sh = RadialGradient(
                     cx - r * 0.35f, cy - r * 0.4f, r * 1.6f,
-                    intArrayOf(Color.argb(255, 255, 226, 244), Color.argb(255, 233, 160, 205), Color.argb(255, 122, 74, 110)),
+                    intArrayOf(Color.argb(255, 255, 248, 253), Color.argb(255, 250, 196, 231), Color.argb(255, 206, 130, 185)),
                     null, Shader.TileMode.CLAMP
                 )
                 fill.shader = sh
                 c.drawCircle(cx, cy, r, fill)
                 fill.shader = null
+                line.color = Color.argb(210, 255, 255, 255)
+                line.strokeWidth = 1.2f * density
+                c.drawCircle(cx, cy, r, line)
             }
             SShape.SQUARE -> { // 立方：顶面菱形 + 左右两个立面，高度等于宽度才不扁
                 val w = r                    // 半宽
@@ -550,18 +553,21 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 top.lineTo(cx, cy + d - h * 0.5f)
                 top.lineTo(cx - w, cy - h * 0.5f)
                 top.close()
-                fill.color = Color.argb(255, 246, 197, 231)
+                fill.color = Color.argb(255, 255, 224, 245)
                 c.drawPath(top, fill)
                 val left = Path()
                 left.moveTo(cx - w, cy - h * 0.5f); left.lineTo(cx, cy + d - h * 0.5f)
                 left.lineTo(cx, cy + d + h * 0.5f); left.lineTo(cx - w, cy + h * 0.5f); left.close()
-                fill.color = Color.argb(255, 186, 124, 174)
+                fill.color = Color.argb(255, 244, 170, 216)
                 c.drawPath(left, fill)
                 val right = Path()
                 right.moveTo(cx + w, cy - h * 0.5f); right.lineTo(cx, cy + d - h * 0.5f)
                 right.lineTo(cx, cy + d + h * 0.5f); right.lineTo(cx + w, cy + h * 0.5f); right.close()
-                fill.color = Color.argb(255, 142, 88, 132)
+                fill.color = Color.argb(255, 205, 128, 186)
                 c.drawPath(right, fill)
+                line.color = Color.argb(190, 255, 255, 255)
+                line.strokeWidth = 1.1f * density
+                c.drawPath(top, line); c.drawPath(left, line); c.drawPath(right, line)
             }
             SShape.TRIANGLE -> { // 棱锥：正面三角 + 背面暗面，底面是菱形
                 val w = r
@@ -572,15 +578,18 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 front.lineTo(cx + w, cy + h * 0.42f)
                 front.lineTo(cx, cy + h * 0.42f + d)
                 front.close()
-                fill.color = Color.argb(255, 244, 190, 227)
+                fill.color = Color.argb(255, 255, 220, 243)
                 c.drawPath(front, fill)
                 val back = Path()
                 back.moveTo(cx, cy - h * 0.6f)
                 back.lineTo(cx - w, cy + h * 0.42f)
                 back.lineTo(cx, cy + h * 0.42f + d)
                 back.close()
-                fill.color = Color.argb(255, 150, 96, 142)
+                fill.color = Color.argb(255, 210, 134, 190)
                 c.drawPath(back, fill)
+                line.color = Color.argb(190, 255, 255, 255)
+                line.strokeWidth = 1.1f * density
+                c.drawPath(front, line); c.drawPath(back, line)
             }
         }
     }
