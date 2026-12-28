@@ -60,6 +60,9 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
     private var joyOx = 0f
     private var joyOy = 0f
 
+    private var districtKey = 0
+    private var banner = ""
+    private var bannerUntil = 0L
     private var toast = ""
     private var toastUntil = 0L
 
@@ -202,6 +205,19 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             val spd = hypot(field.vx.toDouble(), field.vy.toDouble())
             spin += spd / 120.0 * dt * 3.0
             if (spin > 1000.0) spin -= 1000.0
+            val (dx, dy) = field.districtOf(field.px, field.py)
+            val dkey = dx * 7919 + dy
+            if (dkey != districtKey) {
+                districtKey = dkey
+                val (cnt, dom) = field.districtState(dx, dy)
+                if (cnt >= 3) {
+                    val tName = ShapeField.districtName(dx, dy, field.seed)
+                    val type = when (dom) { 0 -> "圆之域"; 1 -> "方之域"; 2 -> "三角之域"; else -> "立体之域" }
+                    banner = "「$tName」· $type · 已改写 $cnt 块"
+                    bannerUntil = System.currentTimeMillis() + 2600
+                }
+            }
+
             val cs = field.cutscene
             push = cs?.zoom ?: 1.0
             val tx = cs?.x ?: field.px
@@ -296,6 +312,30 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
                 c.drawCircle(sx(z.motifX), sy(z.motifY), u(z.motifR * (1.0 + k2 * 3.2)), line)
             }
             drawSlabs(c, z)
+        }
+
+        // 已“成区”的大区，在中心淡淡标一个名字
+        run {
+            val zx0 = Math.floor((camX - VIEW_W) / FieldGeom.ZONE).toInt()
+            val zx1 = Math.floor((camX + VIEW_W) / FieldGeom.ZONE).toInt()
+            val zy0 = Math.floor((camY - VIEW_W) / FieldGeom.ZONE).toInt()
+            val zy1 = Math.floor((camY + VIEW_W) / FieldGeom.ZONE).toInt()
+            val seen = HashSet<Long>()
+            for (zy in zy0..zy1) for (zx in zx0..zx1) {
+                val dx = Math.floorDiv(zx, 3)
+                val dy = Math.floorDiv(zy, 3)
+                val id = (dx.toLong() shl 32) xor (dy.toLong() and 0xFFFFFFFFL)
+                if (!seen.add(id)) continue
+                val (cnt, _) = field.districtState(dx, dy)
+                if (cnt < 3) continue
+                val cxw = dx * 3 * FieldGeom.ZONE + FieldGeom.ZONE * 1.5
+                val cyw = dy * 3 * FieldGeom.ZONE + FieldGeom.ZONE * 1.5
+                text.textSize = 9f * density
+                text.color = rgb(Palette.INK.toLong(), 60)
+                text.textAlign = Paint.Align.CENTER
+                c.drawText(ShapeField.districtName(dx, dy, field.seed), sx(cxw), sy(cyw), text)
+                text.textAlign = Paint.Align.LEFT
+            }
         }
 
         // 线灵
@@ -734,7 +774,18 @@ class ShapeView(context: Context) : SurfaceView(context), SurfaceHolder.Callback
             text.textAlign = Paint.Align.LEFT
         }
 
-        if (toast.isNotEmpty() && System.currentTimeMillis() < toastUntil) {
+        val nowMs = System.currentTimeMillis()
+        if (banner.isNotEmpty() && nowMs < bannerUntil) {
+            val a = ((bannerUntil - nowMs) / 2600.0).coerceIn(0.0, 1.0)
+            val alpha = (50 + 205 * min(1.0, a * 3.0)).toInt().coerceIn(0, 255)
+            text.textSize = 13f * density
+            text.color = rgb(Palette.INK.toLong(), alpha)
+            text.textAlign = Paint.Align.CENTER
+            c.drawText(banner, w / 2f, 44f * density, text)
+            text.textAlign = Paint.Align.LEFT
+        }
+
+        if (toast.isNotEmpty() && nowMs < toastUntil) {
             text.textSize = 12f * density
             text.color = rgb(Palette.INK.toLong(), 220)
             text.textAlign = Paint.Align.CENTER

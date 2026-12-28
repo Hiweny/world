@@ -110,6 +110,31 @@ class ShapeField(
     /** 距离上一次改写多久了（秒）；从没改过返回一个很大的数。 */
     fun ageOf(zx: Int, zy: Int): Double = clock - (mutatedAt[key(zx, zy)] ?: -999.0)
 
+    /** 大区：3×3 块。被改写够多就会“成区”。 */
+    fun districtOf(x: Double, y: Double): Pair<Int, Int> =
+        Pair(Math.floorDiv(cellOf(x), 3), Math.floorDiv(cellOf(y), 3))
+
+    /** 一个区里被改写的块数，以及主导类型（0 圆 1 方 2 三角 3 立体）。 */
+    fun districtState(dx: Int, dy: Int): Pair<Int, Int> {
+        var count = 0
+        var c = 0; var s = 0; var t = 0; var sol = 0
+        for (j in 0 until 3) for (i in 0 until 3) {
+            val k = key(dx * 3 + i, dy * 3 + j)
+            val m = mutation[k] ?: 0
+            if (m == 0) continue
+            count++
+            c += Mut.circle(m); s += Mut.square(m); t += Mut.triangle(m); sol += Mut.solid(m)
+        }
+        val dom = when {
+            count == 0 -> 0
+            sol > 0 -> 3
+            t >= c && t >= s -> 2
+            s >= c -> 1
+            else -> 0
+        }
+        return Pair(count, dom)
+    }
+
     fun cellOf(x: Double): Int = Math.floor(x / FieldGeom.ZONE).toInt()
 
     fun setShape(s: SShape) {
@@ -372,5 +397,15 @@ class ShapeField(
     private fun key(gx: Int, gy: Int): Long =
         (gx.toLong() shl 32) xor (gy.toLong() and 0xFFFFFFFFL)
 
-    companion object
+    companion object {
+        /** 区的名字：两个汉字，由大区坐标定。 */
+        fun districtName(dx: Int, dy: Int, seed: Long): String {
+            val a = "弦砂弧纹棱镜浮隙川折环屿".toCharArray()
+            val b = "区域带野庭场环".toCharArray()
+            val h = (dx * 73856093) xor (dy * 19349663) xor seed.toInt()
+            val i = (h ushr 3).mod(a.size)
+            val j = (h ushr 11).mod(b.size)
+            return "${a[i]}${b[j]}"
+        }
+    }
 }
